@@ -1,15 +1,19 @@
 package com.simplewiki.controller;
 
 import com.simplewiki.auth.AuthService;
+import com.simplewiki.auth.RequireRole;
 import com.simplewiki.auth.UserRole;
-import com.simplewiki.auth.UserSession;
+import com.simplewiki.common.PageResult;
+import com.simplewiki.common.Result;
 import com.simplewiki.dto.RejectArticleRequest;
 import com.simplewiki.dto.SubmitArticleRequest;
-import com.simplewiki.entity.Article;
-import com.simplewiki.entity.ArticleSubmission;
-import com.simplewiki.entity.ArticleSummary;
 import com.simplewiki.service.ArticleService;
+import com.simplewiki.vo.ArticleDetailVO;
+import com.simplewiki.vo.ArticlePublicVO;
+import com.simplewiki.vo.ArticleSubmissionVO;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,72 +23,75 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/articles")
+@RequiredArgsConstructor
 public class ArticleController {
-
-    private final ArticleService articleService;
-    private final AuthService authService;
-
-    public ArticleController(ArticleService articleService, AuthService authService) {
-        this.articleService = articleService;
-        this.authService = authService;
-    }
+    private final ArticleService articles;
+    private final AuthService auth;
 
     @GetMapping
-    public List<ArticleSummary> search(@RequestParam("q") String query) {
-        String keyword = query.strip();
-        if (keyword.isEmpty() || keyword.length() > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "搜索关键词长度须为 1 至 100");
-        }
-        return articleService.searchPublished(keyword);
+    public Result<List<ArticlePublicVO>> search(@RequestParam("q") String keyword) {
+        return Result.success(articles.searchPublished(keyword));
     }
 
     @GetMapping("/published")
-    public List<ArticleSummary> listPublished() {
-        return articleService.listPublished();
+    public Result<List<ArticlePublicVO>> published() {
+        return Result.success(articles.listPublished());
+    }
+
+    @GetMapping("/page")
+    public Result<PageResult<ArticlePublicVO>> publishedPage(
+            @RequestParam(defaultValue = "1") long current, @RequestParam(defaultValue = "10") long size,
+            @RequestParam(defaultValue = "") String q, @RequestParam(required = false) Long categoryId) {
+        return Result.success(articles.publishedPage(current, size, q, categoryId));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Article> detail(@PathVariable("id") long id) {
-        return ResponseEntity.of(articleService.findPublishedById(id));
+    public Result<ArticleDetailVO> detail(@PathVariable long id) {
+        return Result.success(articles.detail(id));
     }
 
     @PostMapping
-    public ResponseEntity<ArticleSubmission> submit(@RequestBody(required = false) SubmitArticleRequest body,
-                                                    HttpServletRequest request) {
-        UserSession author = authService.requireRole(request, UserRole.EDITOR);
-        ArticleSubmission created = articleService.submit(body, author);
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    @RequireRole(UserRole.EDITOR)
+    public ResponseEntity<Result<ArticleSubmissionVO>> submit(@RequestBody SubmitArticleRequest body,
+                                                              HttpServletRequest request) {
+        ArticleSubmissionVO created = articles.submit(body, auth.currentUser(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(new Result<>(201, "已提交审核", created));
     }
 
     @GetMapping("/mine")
-    public List<ArticleSubmission> mine(HttpServletRequest request) {
-        UserSession author = authService.requireRole(request, UserRole.EDITOR);
-        return articleService.findByAuthor(author);
+    @RequireRole(UserRole.EDITOR)
+    public Result<PageResult<ArticleSubmissionVO>> mine(@RequestParam(defaultValue = "1") long current,
+            @RequestParam(defaultValue = "10") long size, HttpServletRequest request) {
+        return Result.success(articles.mine(current, size, auth.currentUser(request)));
     }
 
     @GetMapping("/pending")
-    public List<ArticleSubmission> pending(HttpServletRequest request) {
-        authService.requireRole(request, UserRole.REVIEWER);
-        return articleService.findPending();
+    @RequireRole(UserRole.REVIEWER)
+    public Result<PageResult<ArticleSubmissionVO>> pending(@RequestParam(defaultValue = "1") long current,
+                                                           @RequestParam(defaultValue = "10") long size) {
+        return Result.success(articles.pending(current, size));
     }
 
     @PostMapping("/{id}/approve")
-    public ArticleSubmission approve(@PathVariable("id") long id, HttpServletRequest request) {
-        UserSession reviewer = authService.requireRole(request, UserRole.REVIEWER);
-        return articleService.approve(id, reviewer);
+    @RequireRole(UserRole.REVIEWER)
+    public Result<ArticleSubmissionVO> approve(@PathVariable long id, HttpServletRequest request) {
+        return Result.success(articles.approve(id, auth.currentUser(request)));
     }
 
     @PostMapping("/{id}/reject")
-    public ArticleSubmission reject(@PathVariable("id") long id,
-                                    @RequestBody(required = false) RejectArticleRequest body,
-                                    HttpServletRequest request) {
-        UserSession reviewer = authService.requireRole(request, UserRole.REVIEWER);
-        return articleService.reject(id, body, reviewer);
+    @RequireRole(UserRole.REVIEWER)
+    public Result<ArticleSubmissionVO> reject(@PathVariable long id, @RequestBody RejectArticleRequest body,
+                                              HttpServletRequest request) {
+        return Result.success(articles.reject(id, body == null ? null : body.reason(), auth.currentUser(request)));
+    }
+
+    @PostMapping("/{id}/offline")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<Void> offline(@PathVariable long id) {
+        articles.offline(id);
+        return Result.success("已下架词条", null);
     }
 }

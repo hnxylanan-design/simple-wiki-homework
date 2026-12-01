@@ -1,119 +1,216 @@
 package com.simplewiki.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.simplewiki.auth.UserSession;
-import com.simplewiki.dto.RejectArticleRequest;
+import com.simplewiki.common.BusinessException;
+import com.simplewiki.common.PageResult;
 import com.simplewiki.dto.SubmitArticleRequest;
-import com.simplewiki.entity.Article;
+import com.simplewiki.entity.ArticleEntity;
 import com.simplewiki.entity.ArticleStatus;
-import com.simplewiki.entity.ArticleSubmission;
-import com.simplewiki.entity.ArticleSummary;
+import com.simplewiki.entity.Category;
 import com.simplewiki.mapper.ArticleMapper;
+import com.simplewiki.mapper.CategoryMapper;
 import com.simplewiki.service.ArticleService;
+import com.simplewiki.vo.ArticleDetailVO;
+import com.simplewiki.vo.ArticlePublicVO;
+import com.simplewiki.vo.ArticleSubmissionVO;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 @Service
+@RequiredArgsConstructor
 public class ArticleServiceImpl implements ArticleService {
+    private final ArticleMapper articles;
+    private final CategoryMapper categories;
 
-    private static final int MAX_TITLE_LENGTH = 180;
-    private static final int MAX_SUMMARY_LENGTH = 500;
-    private static final int MAX_BODY_LENGTH = 20000;
-    private static final int MAX_REJECT_REASON_LENGTH = 500;
+    private LambdaQueryWrapper<ArticleEntity> published(String keyword, Long categoryId) {
+        LambdaQueryWrapper<ArticleEntity> query = Wrappers.<ArticleEntity>lambdaQuery()
+                .eq(ArticleEntity::getStatus, ArticleStatus.PUBLISHED)
+                .eq(categoryId != null, ArticleEntity::getCategoryId, categoryId);
+        if (keyword != null && !keyword.isBlank()) {
+            String term = keyword.strip();
+            query.and(match -> match.like(ArticleEntity::getTitle, term).or().like(ArticleEntity::getSummary, term));
+        }
+        return query;
+    }
 
-    private final ArticleMapper articleMapper;
-
-    public ArticleServiceImpl(ArticleMapper articleMapper) {
-        this.articleMapper = articleMapper;
+    private LambdaQueryWrapper<ArticleEntity> summaries(String keyword, Long categoryId) {
+        return published(keyword, categoryId).select(ArticleEntity::getId, ArticleEntity::getTitle,
+                ArticleEntity::getSummary, ArticleEntity::getCategoryId, ArticleEntity::getSourceUrl);
     }
 
     @Override
-    public List<ArticleSummary> searchPublished(String keyword) {
-        return articleMapper.searchPublished(keyword);
+    public List<ArticlePublicVO> searchPublished(String keyword) {
+        String term = requireText(keyword, "搜索关键词", 100);
+        return publicList(articles.selectList(summaries(term, null)
+                .orderByAsc(ArticleEntity::getTitle, ArticleEntity::getId).last("LIMIT 50")));
     }
 
     @Override
-    public List<ArticleSummary> listPublished() {
-        return articleMapper.listPublished();
+    public List<ArticlePublicVO> listPublished() {
+        return publicList(articles.selectList(summaries(null, null)
+                .orderByDesc(ArticleEntity::getId).last("LIMIT 100")));
+    }
+
+    private List<ArticlePublicVO> publicList(List<ArticleEntity> rows) {
+        Map<Long, String> names = categoryNames(rows);
+        return rows.stream().map(row -> publicView(row, names.get(row.getCategoryId()))).toList();
     }
 
     @Override
-    public Optional<Article> findPublishedById(long id) {
-        return articleMapper.findPublishedById(id);
+    public PageResult<ArticlePublicVO> publishedPage(long current, long size, String keyword, Long categoryId) {
+        Page<ArticleEntity> page = articles.selectPage(pageRequest(current, size),
+                summaries(keyword, categoryId).orderByDesc(ArticleEntity::getId));
+        Map<Long, String> names = categoryNames(page.getRecords());
+        return PageResult.from(page.convert(row -> publicView(row, names.get(row.getCategoryId()))));
+    }
+
+    @Override
+    public ArticleDetailVO detail(long id) {
+        ArticleEntity row = articles.selectOne(published(null, null).eq(ArticleEntity::getId, id));
+        if (row == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
+        }
+        return new ArticleDetailVO(id, row.getTitle(), row.getSummary(), row.getBody(), row.getCategoryId(),
+                categoryName(row), row.getSourceUrl(), row.getAuthorName(), row.getReviewedAt());
     }
 
     @Override
     @Transactional
-    public ArticleSubmission submit(SubmitArticleRequest request, UserSession author) {
+    public ArticleSubmissionVO submit(SubmitArticleRequest request, UserSession author) {
         if (request == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写词条标题、摘要与正文");
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "请填写词条标题、摘要与正文");
         }
-        String title = requireText(request.title(), "词条标题", MAX_TITLE_LENGTH);
-        String summary = requireText(request.summary(), "词条摘要", MAX_SUMMARY_LENGTH);
-        String body = requireText(request.body(), "词条正文", MAX_BODY_LENGTH);
-
-        ArticleSubmission entity = new ArticleSubmission();
-        entity.setSlug("art-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
-        entity.setTitle(title);
-        entity.setSummary(summary);
-        entity.setBody(body);
-        entity.setStatus(ArticleStatus.PENDING);
-        entity.setAuthorUsername(author.username());
-        entity.setAuthorName(author.displayName());
-
-        articleMapper.insertPending(entity);
-        return articleMapper.findById(entity.getId()).orElse(entity);
+        ArticleEntity row = new ArticleEntity();
+        row.setTitle(requireText(request.title(), "词条标题", 180));
+        row.setSummary(requireText(request.summary(), "词条摘要", 500));
+        row.setBody(requireText(request.body(), "词条正文", 20000));
+        long categoryId = request.categoryId() == null ? 5L : request.categoryId();
+        Category category = categories.selectOne(Wrappers.<Category>lambdaQuery()
+                .eq(Category::getId, categoryId).last("FOR SHARE"));
+        if (category == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "所选分类不存在");
+        }
+        row.setCategoryId(categoryId);
+        row.setSlug("art-" + UUID.randomUUID());
+        row.setStatus(ArticleStatus.PENDING);
+        row.setAuthorUsername(author.username());
+        row.setAuthorName(author.displayName());
+        articles.insert(row);
+        return submission(articles.selectById(row.getId()), category.getName());
     }
 
     @Override
-    public List<ArticleSubmission> findByAuthor(UserSession author) {
-        return articleMapper.findByAuthor(author.username());
+    public PageResult<ArticleSubmissionVO> mine(long current, long size, UserSession author) {
+        return submissionPage(current, size, Wrappers.<ArticleEntity>lambdaQuery()
+                .eq(ArticleEntity::getAuthorUsername, author.username())
+                .orderByDesc(ArticleEntity::getCreatedAt, ArticleEntity::getId));
     }
 
     @Override
-    public List<ArticleSubmission> findPending() {
-        return articleMapper.findPending();
+    public PageResult<ArticleSubmissionVO> pending(long current, long size) {
+        return submissionPage(current, size, Wrappers.<ArticleEntity>lambdaQuery()
+                .eq(ArticleEntity::getStatus, ArticleStatus.PENDING)
+                .orderByAsc(ArticleEntity::getCreatedAt, ArticleEntity::getId));
+    }
+
+    private PageResult<ArticleSubmissionVO> submissionPage(long current, long size,
+                                                          LambdaQueryWrapper<ArticleEntity> query) {
+        Page<ArticleEntity> page = articles.selectPage(pageRequest(current, size), query);
+        Map<Long, String> names = categoryNames(page.getRecords());
+        return PageResult.from(page.convert(row -> submission(row, names.get(row.getCategoryId()))));
+    }
+
+    private Page<ArticleEntity> pageRequest(long current, long size) {
+        if (current < 1 || size < 1 || current - 1 > Long.MAX_VALUE / size) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "分页参数超出有效范围");
+        }
+        return new Page<>(current, size);
     }
 
     @Override
     @Transactional
-    public ArticleSubmission approve(long id, UserSession reviewer) {
-        int updated = articleMapper.approvePending(id, reviewer.username(), reviewer.displayName());
-        return loadAfterReviewOrThrow(id, updated);
+    public ArticleSubmissionVO approve(long id, UserSession reviewer) {
+        return review(id, reviewer, ArticleStatus.PUBLISHED, null);
     }
 
     @Override
     @Transactional
-    public ArticleSubmission reject(long id, RejectArticleRequest request, UserSession reviewer) {
-        String reason = requireText(request == null ? null : request.reason(), "驳回原因", MAX_REJECT_REASON_LENGTH);
-        int updated = articleMapper.rejectPending(id, reviewer.username(), reviewer.displayName(), reason);
-        return loadAfterReviewOrThrow(id, updated);
+    public ArticleSubmissionVO reject(long id, String reason, UserSession reviewer) {
+        return review(id, reviewer, ArticleStatus.REJECTED, requireText(reason, "驳回原因", 500));
     }
 
-    private ArticleSubmission loadAfterReviewOrThrow(long id, int updatedRows) {
-        ArticleSubmission current = articleMapper.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "词条不存在"));
-        if (updatedRows == 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "该词条已处理（当前状态：" + current.getStatus().label() + "），不能重复审核"
-            );
+    private ArticleSubmissionVO review(long id, UserSession reviewer, ArticleStatus status, String reason) {
+        LambdaUpdateWrapper<ArticleEntity> update = Wrappers.<ArticleEntity>lambdaUpdate()
+                .eq(ArticleEntity::getId, id).eq(ArticleEntity::getStatus, ArticleStatus.PENDING)
+                .set(ArticleEntity::getStatus, status).set(ArticleEntity::getRejectReason, reason)
+                .set(ArticleEntity::getReviewerUsername, reviewer.username())
+                .set(ArticleEntity::getReviewerName, reviewer.displayName())
+                .set(ArticleEntity::getReviewedAt, LocalDateTime.now());
+        if (articles.update(null, update) == 0) {
+            throw stateError(id, "仅待审核词条可以审核");
         }
-        return current;
+        ArticleEntity row = articles.selectById(id);
+        return submission(row, categoryName(row));
     }
 
-    private static String requireText(String raw, String fieldLabel, int maxLength) {
+    @Override
+    @Transactional
+    public void offline(long id) {
+        int changed = articles.delete(Wrappers.<ArticleEntity>lambdaQuery().eq(ArticleEntity::getId, id)
+                .in(ArticleEntity::getStatus, ArticleStatus.PUBLISHED, ArticleStatus.PENDING));
+        if (changed == 0) {
+            throw stateError(id, "仅已发布或待审词条可以下架");
+        }
+    }
+
+    private BusinessException stateError(long id, String message) {
+        if (articles.selectById(id) == null) {
+            return new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
+        }
+        return new BusinessException(HttpStatus.CONFLICT, message);
+    }
+
+    private String categoryName(ArticleEntity row) {
+        Category category = categories.selectById(row.getCategoryId());
+        return category == null ? null : category.getName();
+    }
+
+    private Map<Long, String> categoryNames(List<ArticleEntity> rows) {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> ids = rows.stream().map(ArticleEntity::getCategoryId).collect(Collectors.toSet());
+        return categories.selectByIds(ids).stream().collect(Collectors.toMap(Category::getId, Category::getName));
+    }
+
+    private ArticlePublicVO publicView(ArticleEntity row, String categoryName) {
+        return new ArticlePublicVO(row.getId(), row.getTitle(), row.getSummary(), row.getCategoryId(),
+                categoryName, row.getSourceUrl());
+    }
+
+    private ArticleSubmissionVO submission(ArticleEntity row, String categoryName) {
+        return new ArticleSubmissionVO(row.getId(), row.getSlug(), row.getTitle(), row.getSummary(),
+                row.getBody(), row.getStatus(), row.getCategoryId(), categoryName, row.getSourceUrl(),
+                row.getAuthorUsername(), row.getAuthorName(), row.getReviewerUsername(), row.getReviewerName(),
+                row.getRejectReason(), row.getCreatedAt(), row.getUpdatedAt(), row.getReviewedAt());
+    }
+
+    private static String requireText(String raw, String label, int maxLength) {
         String value = raw == null ? "" : raw.strip();
-        if (value.isEmpty() || value.length() > maxLength) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    fieldLabel + "不能为空且长度不能超过 " + maxLength + " 个字符"
-            );
+        if (value.isEmpty() || value.codePointCount(0, value.length()) > maxLength) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, label + "须为 1 至 " + maxLength + " 个字符");
         }
         return value;
     }

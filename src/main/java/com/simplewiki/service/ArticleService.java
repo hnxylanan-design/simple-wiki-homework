@@ -1,30 +1,22 @@
 package com.simplewiki.service;
 
 import com.simplewiki.auth.UserSession;
-import com.simplewiki.dto.RejectArticleRequest;
+import com.simplewiki.common.PageResult;
 import com.simplewiki.dto.SubmitArticleRequest;
-import com.simplewiki.entity.Article;
-import com.simplewiki.entity.ArticleSubmission;
-import com.simplewiki.entity.ArticleSummary;
-
+import com.simplewiki.vo.ArticleDetailVO;
+import com.simplewiki.vo.ArticlePublicVO;
+import com.simplewiki.vo.ArticleSubmissionVO;
 import java.util.List;
-import java.util.Optional;
 
 public interface ArticleService {
-
-    List<ArticleSummary> searchPublished(String keyword);
-
-    List<ArticleSummary> listPublished();
-
-    Optional<Article> findPublishedById(long id);
-
-    ArticleSubmission submit(SubmitArticleRequest request, UserSession author);
-
-    List<ArticleSubmission> findByAuthor(UserSession author);
-
-    List<ArticleSubmission> findPending();
-
-    ArticleSubmission approve(long id, UserSession reviewer);
-
-    ArticleSubmission reject(long id, RejectArticleRequest request, UserSession reviewer);
+    List<ArticlePublicVO> searchPublished(String keyword);
+    List<ArticlePublicVO> listPublished();
+    PageResult<ArticlePublicVO> publishedPage(long current, long size, String keyword, Long categoryId);
+    ArticleDetailVO detail(long id);
+    ArticleSubmissionVO submit(SubmitArticleRequest request, UserSession author);
+    PageResult<ArticleSubmissionVO> mine(long current, long size, UserSession author);
+    PageResult<ArticleSubmissionVO> pending(long current, long size);
+    ArticleSubmissionVO approve(long id, UserSession reviewer);
+    ArticleSubmissionVO reject(long id, String reason, UserSession reviewer);
+    void offline(long id);
 }

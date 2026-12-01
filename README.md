@@ -1,147 +1,63 @@
 # 简易百科词条管理系统
 
-软件工程小组作业（JDK 17 + Spring Boot 3.5 + MyBatis + MySQL 8.0）。
+软件工程课程作业。游客检索已发布词条，编辑者投稿和重提，审核员发布、驳回、下架并维护分类。首页由 Spring Boot 提供，通过同源 Axios 请求读写 MySQL。
 
-## 首版范围说明
+## 技术栈
 
-- **已实现**：公开查阅（搜索与查看已发布词条）、三角色会话登录与服务端鉴权（游客 / 编辑者 / 审核员）、词条提交（`PENDING`）、查看本人提交结果与驳回原因、待审列表审核通过（`PUBLISHED`）与驳回（`REJECTED`）、防重复审核保护（`409 Conflict`）。
-- **后续迭代**：评论、点赞收藏、分类与版本回滚、重复词条合并、数据抓取脚本（当前以手工准备的示例数据完成验收）。
-- 接口与数据库改动详情见 [docs/api-and-db.md](docs/api-and-db.md)。
+| 层次 | 实现 |
+| --- | --- |
+| 后端 | JDK 17、Spring Boot 3.5.16、MyBatis-Plus 3.5.16（分页、条件更新和逻辑删除）、MySQL 8.0 |
+| 认证与日志 | BCrypt 密码哈希、HttpSession、HandlerInterceptor 与角色注解、Spring AOP 操作日志 |
+| 前端 | Vue 3、Element Plus 中文组件与图标、Axios。单页入口为 `src/main/resources/static/index.html`，依赖通过 unpkg 加载，无需 npm 构建 |
+| 数据采集 | Python 3 标准库、中文维基百科 MediaWiki API、可重复导入的 SQL |
 
----
+## 数据库准备
 
-## 一、环境准备
+**从零建库**，在 MySQL Workbench 中用管理员账号执行。按下列顺序操作。
 
-- **JDK 17**
-- **MySQL 8.0**（本机默认监听 `127.0.0.1:3306`）
-- **Maven Wrapper**：直接使用仓库自带 `./mvnw`（macOS/Linux）或 `.\mvnw.cmd`（Windows），无需本机单独安装 Maven。
+| 顺序 | 脚本或操作 | 用途 |
+| --- | --- | --- |
+| 1 | `database/001_articles.sql` → `database/002_articles_workflow.sql` | 创建数据库、基础表和审核字段 |
+| 2 | 创建本机 `wiki` 账号，执行 `database/003_wiki_privileges.sql` | 为历史版本的词条表授权。003 默认主机为 localhost，按账号实际 Host 修改 |
+| 3 | `database/demo-data.sql` → `database/004_demo_workflow_data.sql` | 可选，导入首版公开、待审和驳回样例 |
+| 4 | `database/005_course_upgrade.sql` | 新建用户和分类表，预置五个分类，升级词条表。此结构迁移仅执行一次 |
+| 5 | `database/006_wiki_privileges_v2.sql` | 为三张表授予 SELECT、INSERT、UPDATE。默认 Host 为 127.0.0.1，须与账号一致 |
+| 6 | 生成并执行 `database/007_crawled_articles.sql` | 可选，导入有来源链接的百科词条，生成方式见下节 |
 
----
+**升级现有库**，从第一个尚未执行的结构迁移继续。仅完成 001 的库先补 002；已完成 001～004 的库从 005 开始；已通过阶段一连库验收的库可直接运行阶段二页面，并按需导入 007。若需创建数据库账号，可在 Workbench 的“用户和权限”中创建，数据库密码保存在本机环境变量中。
 
-## 二、数据库初始化与升级顺序
+## 采集维基百科演示数据
 
-> 数据库密码**只留在本机**，不要写进仓库配置文件或提交到 Git。
-
-### 情况 A：从零全新建库（新克隆仓库的同学）
-
-在 MySQL Workbench（以 `root` 连接）依次执行以下脚本：
-
-1. [database/001_articles.sql](database/001_articles.sql)：创建 `simple_wiki` 库和基础 `articles` 表。
-2. [database/002_articles_workflow.sql](database/002_articles_workflow.sql)：追加提交人、审核员、驳回原因与时间戳字段及索引。
-3. [database/demo-data.sql](database/demo-data.sql)：导入基础已发布词条「蒸腾作用」。
-4. [database/004_demo_workflow_data.sql](database/004_demo_workflow_data.sql)（推荐）：导入已发布、待审核、已驳回三类完整演示词条。
-
-### 情况 B：已经跑过 `001` 和 `demo-data.sql` 的同学（升级现有库）
-
-无需删库重建，只需按顺序执行：
-
-1. [database/002_articles_workflow.sql](database/002_articles_workflow.sql)
-2. [database/004_demo_workflow_data.sql](database/004_demo_workflow_data.sql)（可选，已有同标题词条会自动跳过）
-
----
-
-## 三、演示账号准备
-
-### 1. 数据库应用账号 `wiki`（赋予写入权限）
-
-1. 若尚未创建 `wiki` 账号，使用 MySQL `root` 执行（将 `<你的本机密码>` 替换为本机自设密码）：
-   ```sql
-   CREATE USER IF NOT EXISTS 'wiki'@'localhost' IDENTIFIED BY '<你的本机密码>';
-   ```
-   > 提示：如果之前建的是 `'wiki'@'127.0.0.1'` 或 `'wiki'@'%'`，可先执行 `SELECT user, host FROM mysql.user WHERE user = 'wiki';` 确认实际 Host。
-2. 执行 [database/003_wiki_privileges.sql](database/003_wiki_privileges.sql)，将 `wiki` 账号权限从仅读取升级为 `SELECT, INSERT, UPDATE`（若 Host 为 `127.0.0.1` 或 `%`，取消注释文件中对应那一行后执行）。
-
-### 2. 系统登录演示账号（内置于服务端）
-
-未登录即 **游客（`GUEST`）**。登录后由服务端 `HttpSession` 维护身份与权限：
-
-| 账号 | 密码 | 显示名称 | 角色 | 可用功能 |
-| --- | --- | --- | --- | --- |
-| 未登录 | - | 游客 | `GUEST` | 公开搜索与查看已发布词条 |
-| `editor01` | `123456` | 词条编辑01 | `EDITOR` | 提交新词条、查看本人提交状态与驳回原因 |
-| `editor02` | `123456` | 词条编辑02 | `EDITOR` | 提交新词条、查看本人提交状态与驳回原因 |
-| `reviewer01` | `123456` | 内容审核01 | `REVIEWER` | 查看待审列表、审核通过（发布）或驳回并填写原因 |
-
----
-
-## 四、本地启动命令
-
-进入仓库根目录 `simple-wiki-homework`，设置环境变量 `WIKI_DB_PASSWORD` 后启动（默认连接 `127.0.0.1:3306/simple_wiki`，账号 `wiki`；如需修改地址/用户名可通过 `WIKI_DB_URL`、`WIKI_DB_USER` 覆盖）。
-
-### macOS / Linux（zsh / bash）
+从项目根目录执行，需能访问中文维基百科。默认只生成 UTF-8 SQL 文件。
 
 ```bash
-cd simple-wiki-homework
-export WIKI_DB_PASSWORD='你的wiki数据库密码'
-./mvnw spring-boot:run
+python3 scripts/crawl_wiki.py
 ```
 
-### Windows PowerShell
+脚本按五个分类依次请求 18 个预设词条，相邻请求间隔 1.5 秒（遇到 `429` 或 `503` 时按 `Retry-After` 自动退避重试）。全部成功后才替换 `database/007_crawled_articles.sql`。失败时终端会指出词条和原因，已有文件保留。可用 Workbench 打开生成文件执行。每条按维基页面编号生成 slug，按 slug 或标题去重，重复导入也会跳过已下架的同名词条。
 
-```powershell
-cd simple-wiki-homework
-$env:WIKI_DB_PASSWORD="你的wiki数据库密码"
-.\mvnw.cmd spring-boot:run
-```
-
-### Windows CMD
-
-```cmd
-cd simple-wiki-homework
-set WIKI_DB_PASSWORD=你的wiki数据库密码
-mvnw.cmd spring-boot:run
-```
-
-### IntelliJ IDEA 启动
-
-打开 `pom.xml` 导入 Maven 项目，在 `SimpleWikiApplication` 的 Run Configuration 里添加环境变量 `WIKI_DB_PASSWORD=你的wiki数据库密码` 后直接运行。
-
-启动成功后浏览器访问：<http://127.0.0.1:8080>
-
----
-
-## 五、验收步骤（对应全部 6 条验收标准）
-
-### 1. 原有「蒸腾作用」正常
-1. 不登录（游客身份）打开 <http://127.0.0.1:8080>。
-2. 在顶部搜索框输入 `蒸腾` 并点「检索」（或在左侧列表点击「蒸腾作用」），确认能打开完整正文。
-
-### 2. 编辑者提交后，游客搜不到且直接访问详情看不到
-1. 点右上角「登录演示账号」，用 `editor01` / `123456` 登录。
-2. 在「词条编辑台」填写新词条（例如标题 `牛顿第二定律`、摘要与正文）并点击「提交审核」，右侧「我的提交记录」应立即出现状态「待审核」。
-3. 新开一个**浏览器无痕/隐私窗口**（独立游客会话）打开 <http://127.0.0.1:8080>，搜索 `牛顿第二定律` 应提示无结果；直接访问 `http://127.0.0.1:8080/api/articles/<新词条ID>` 应返回 `404`。
-
-### 3. 审核通过后，新窗口游客可搜索并打开正文
-1. 回到原窗口退出 `editor01`，登录 `reviewer01` / `123456`。
-2. 切到「待审审核」，看到待审词条后点击「审核通过并发布」。
-3. 切回无痕窗口（游客），搜索 `牛顿第二定律` 并点开详情，确认能看到完整正文；同时在「词条编辑台」或数据库里该词条状态已为 `PUBLISHED`。
-
-### 4. 驳回后游客仍查不到，提交者可见驳回原因
-1. 用 `editor01` 再提交一条词条，记下其 ID 与标题。
-2. 切换 `reviewer01` 在「待审审核」点「驳回」，填写驳回原因并确认。
-3. 无痕窗口游客搜索该标题查不到、访问 `/api/articles/<ID>` 仍为 `404`；切换回 `editor01` 登录，在「词条编辑台」右侧「我的提交记录」可看到「已驳回」状态与刚才填写的驳回原因。
-
-### 5. 游客与编辑者直接调用审核接口被拒绝 + 不可重复审核
-在终端用 `curl` 验证服务端鉴权（无需打开前端）：
+如需在生成后立即导入，先在当前终端设置 `WIKI_DB_PASSWORD`，确保 `mysql` 客户端在 PATH 中，然后执行：
 
 ```bash
-# 游客未登录调待审/通过接口 -> 返回 401
-curl -i -s http://127.0.0.1:8080/api/articles/pending
-curl -i -s -X POST http://127.0.0.1:8080/api/articles/1/approve
-
-# 编辑者登录后调审核接口 -> 返回 403
-curl -s -c /tmp/ed.cookie -H "Content-Type: application/json" \
-  -d '{"username":"editor01","password":"123456"}' \
-  http://127.0.0.1:8080/api/auth/login
-curl -i -s -b /tmp/ed.cookie http://127.0.0.1:8080/api/articles/pending
-curl -i -s -b /tmp/ed.cookie -X POST http://127.0.0.1:8080/api/articles/1/approve
-
-# 审核员对已发布/已驳回词条重复调用 approve/reject -> 返回 409
-curl -s -c /tmp/rv.cookie -H "Content-Type: application/json" \
-  -d '{"username":"reviewer01","password":"123456"}' \
-  http://127.0.0.1:8080/api/auth/login
-curl -i -s -b /tmp/rv.cookie -X POST http://127.0.0.1:8080/api/articles/1/approve
+python3 scripts/crawl_wiki.py --import-db
 ```
 
-### 6. 重启后端，已发布词条与审核结果仍保留
-在运行后端的终端按 `Ctrl + C` 停止服务并重新启动后，刷新页面并重新登录 `editor01` 与游客检索，确认之前通过的新词条、已驳回记录和驳回原因全部持久保留在 MySQL 中。
+默认使用 TCP 连接 `127.0.0.1:3306/simple_wiki`，账号为 `wiki`。导入器支持 `WIKI_DB_HOST`、`WIKI_DB_PORT`、`WIKI_DB_USER`。密码通过子进程环境传入。生成 SQL 时会保留原文链接，详情页注明贡献者来源、节选处理和许可。[MediaWiki 文本提取接口](https://www.mediawiki.org/wiki/Extension:TextExtracts#API) · [维基媒体内容使用条款](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use/en#7._Licensing_of_Content)
+
+## 启动与登录
+
+在 IDEA 中为 `SimpleWikiApplication` 设置环境变量 `WIKI_DB_PASSWORD`，选择 JDK 17 运行。也可在已设置该变量的终端从仓库根目录执行 `./mvnw spring-boot:run`（Windows 使用 `mvnw.cmd spring-boot:run`）。后端连接串和账号可通过 `WIKI_DB_URL`、`WIKI_DB_USER` 覆盖。打开 <http://127.0.0.1:8080/>。浏览器需要能访问 unpkg。
+
+启动时会补齐演示用户。登录框的快捷按钮填入账号和密码，再点“登录”。`editor01`、`editor02` 是编辑者，`reviewer01` 是审核员，初始密码均为 `123456`。用户表保存 BCrypt 哈希，登录身份由服务端会话维护。
+
+## 前后端联调验收
+
+1. **响应格式与公开浏览。** 游客打开首页，按关键词和分类筛选，按回车检索，切换页码及每页条数，再点重置。开发者工具 Network 中检查 `GET /api/articles/page` 返回 HTTP 200，JSON 的 `code=200`，列表在 `data.records`，分页信息在 `data.total/size/current/pages`。检查控制台和 CDN 资源加载情况。
+2. **详情与来源。** 打开已发布词条，在新窗口用 `/?id=词条编号` 打开同一正文。导入 007 后选择“百科采集”记录，核对分类、摘要、全文和原文外链。用不存在的编号验证 404 提示。
+3. **投稿与隔离。** 用 editor01 尝试空表单，再提交有效词条。检查 HTTP 201、`code=201`、`data.status=PENDING`，本人列表出现新记录。用 editor02 登录验证看不到该记录；在独立游客窗口直接查看该编号应返回 404。
+4. **驳回与重提。** 用 reviewer01 查看待审角标、队列和全文，验证空驳回原因被阻止，再填写原因并驳回。editor01 应能看到驳回原因、审核员和时间；“填入表单重提”后修改并提交，产生新编号，原记录保留。
+5. **发布与下架。** 审核通过新记录，角标和队列同步刷新，游客能搜索并打开。用审核员会话再次对同一编号调用 approve 应返回 409。然后在公开表格点“下架”，先取消一次再确认，验证游客详情返回 404。后端也允许对待审编号直接调用 offline。
+6. **分类。** 审核员新建分类并设置排序值，验证公开筛选和投稿下拉更新。重复名称返回 409；删除无引用分类后列表移除。尝试删除仍被有效词条引用的分类应返回 409。
+7. **鉴权与持久化。** 游客进入受限视图应得到登录提示，直接调用 mine 或 pending 返回 401；编辑者调用审核或分类写接口返回 403。退出后刷新确认游客身份。重启应用，检查已发布词条、本人提交及审核结果仍在，服务端日志包含方法、用户名、耗时和状态。
+
+完整路由、请求字段与错误语义见 [API 与数据库约定](docs/api-and-db.md)。

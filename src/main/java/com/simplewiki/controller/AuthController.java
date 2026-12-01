@@ -2,8 +2,9 @@ package com.simplewiki.controller;
 
 import com.simplewiki.auth.AuthResponse;
 import com.simplewiki.auth.AuthService;
-import com.simplewiki.auth.LoginRequest;
 import com.simplewiki.auth.UserSession;
+import com.simplewiki.common.Result;
+import com.simplewiki.dto.LoginRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,20 +26,20 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public AuthResponse me(HttpServletRequest request) {
-        return AuthResponse.from(authService.currentUser(request));
+    public Result<AuthResponse> me(HttpServletRequest request) {
+        return Result.success(AuthResponse.from(authService.currentUser(request)));
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@RequestBody(required = false) LoginRequest loginRequest,
+    public Result<AuthResponse> login(@RequestBody(required = false) LoginRequest loginRequest,
                               HttpServletRequest request) {
         UserSession user = authService.login(request, loginRequest);
-        return AuthResponse.from(user);
+        return Result.success(AuthResponse.from(user));
     }
 
     @PostMapping("/logout")
-    public AuthResponse logout(HttpServletRequest request) {
+    public Result<AuthResponse> logout(HttpServletRequest request) {
         authService.logout(request);
-        return AuthResponse.from(UserSession.GUEST);
+        return Result.success(AuthResponse.from(UserSession.GUEST));
     }
 }

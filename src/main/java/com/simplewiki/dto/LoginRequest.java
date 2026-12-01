@@ -1,4 +1,4 @@
-package com.simplewiki.auth;
+package com.simplewiki.dto;
 
 /**
  * 登录请求体。
