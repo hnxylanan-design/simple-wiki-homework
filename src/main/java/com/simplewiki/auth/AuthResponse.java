@@ -1,0 +1,16 @@
+package com.simplewiki.auth;
+
+/**
+ * 返回给前端的当前登录身份信息。
+ */
+public record AuthResponse(boolean authenticated, String username, String displayName, UserRole role) {
+
+    public static AuthResponse from(UserSession session) {
+        return new AuthResponse(
+                session.isAuthenticated(),
+                session.username(),
+                session.displayName(),
+                session.role()
+        );
+    }
+}

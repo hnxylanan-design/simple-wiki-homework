@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>智汇百科 · 简易词条管理系统原型</title>
+  <title>智汇百科 · 简易词条管理系统</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,18 +15,6 @@
       background-color: #f8fafc;
       color: #0f172a;
     }
-    .wiki-link {
-      color: #1d4ed8;
-      text-decoration: underline;
-      text-underline-offset: 3px;
-      cursor: pointer;
-      font-weight: 500;
-    }
-    .wiki-link:hover {
-      color: #1e3a8a;
-      background-color: #eff6ff;
-      border-radius: 3px;
-    }
     .custom-scroll::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -35,8 +23,6 @@
       background-color: #cbd5e1;
       border-radius: 999px;
     }
-  </style>
-  <style>
     .database-search-dialog { width: min(40rem, calc(100% - 2rem)); max-height: 80vh; margin: auto; padding: 1.5rem; border: 1px solid #cbd5e1; border-radius: 0.75rem; background: white; color: #0f172a; }
     .database-search-dialog::backdrop { background: rgb(15 23 42 / 55%); }
     .database-search-dialog form { display: flex; justify-content: space-between; gap: 1rem; }
@@ -64,7 +50,7 @@
         </div>
       </button>
 
-      <!-- Global Search -->
+      <!-- Global Search (保留现有搜索与弹窗详情入口，直连服务端接口) -->
       <div class="relative flex-1 max-w-md">
         <div class="relative flex items-center">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"></i>
@@ -99,26 +85,18 @@
         <button data-tab="editor" type="button" class="nav-tab px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition">
           词条编辑台
         </button>
-        <button data-tab="maintain" type="button" class="nav-tab px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition">
-          分类与版本
-        </button>
         <button data-tab="governance" type="button" class="nav-tab px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition flex items-center gap-1.5">
-          <span>审核与治理</span>
+          <span>待审审核</span>
           <span id="govBadge" class="hidden px-1.5 py-0.5 text-[11px] font-semibold bg-amber-100 text-amber-800 rounded-full">0</span>
-        </button>
-        <button data-tab="profile" type="button" class="nav-tab px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition flex items-center gap-1.5">
-          <span>个人中心</span>
-          <span id="noticeBadge" class="hidden px-1.5 py-0.5 text-[11px] font-semibold bg-rose-100 text-rose-700 rounded-full">0</span>
         </button>
       </div>
       <div class="hidden lg:flex items-center gap-2 text-xs text-slate-500 shrink-0 pl-4">
         <span id="currentUserTag" class="inline-flex items-center gap-1.5"></span>
-        <button id="resetDemoBtn" type="button" class="text-slate-400 hover:text-indigo-600 underline underline-offset-2 ml-2">重置演示数据</button>
       </div>
     </nav>
   </header>
 
-  <!-- Main Workspace -->
+  <!-- Search Result Dialog (原有搜索与详情弹窗) -->
   <dialog id="databaseSearchDialog" class="database-search-dialog" aria-labelledby="databaseSearchTitle">
     <form method="dialog">
       <h2 id="databaseSearchTitle">词条检索</h2>
@@ -128,14 +106,8 @@
     <div id="databaseSearchResults"></div>
   </dialog>
 
+  <!-- Main Workspace -->
   <main id="appMain" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6"></main>
-
-  <!-- Hover Preview Popover for Internal Links -->
-  <div id="linkPreviewPopover" class="hidden fixed z-50 w-64 p-3 bg-white border border-slate-200 rounded-lg shadow-xl pointer-events-none text-xs">
-    <div id="previewTitle" class="font-bold text-slate-900 text-sm mb-1"></div>
-    <div id="previewCat" class="text-[11px] text-indigo-600 font-medium mb-1"></div>
-    <div id="previewSummary" class="text-slate-600 leading-relaxed"></div>
-  </div>
 
   <!-- Modal Backdrop -->
   <div id="modalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4">
@@ -149,728 +121,41 @@
     (function () {
       const ROLE_LABELS = {
         GUEST: { name: '游客', badge: 'bg-slate-100 text-slate-600' },
-        USER: { name: '普通用户', badge: 'bg-sky-100 text-sky-700' },
         EDITOR: { name: '编辑者', badge: 'bg-emerald-100 text-emerald-700' },
-        REVIEWER: { name: '审核员', badge: 'bg-amber-100 text-amber-800' },
-        ADMIN: { name: '管理员', badge: 'bg-indigo-100 text-indigo-700' }
+        REVIEWER: { name: '审核员', badge: 'bg-amber-100 text-amber-800' }
       };
 
       const STATUS_LABELS = {
         PUBLISHED: { text: '已发布', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
         PENDING: { text: '待审核', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-        DRAFT: { text: '草稿', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
-        REJECTED: { text: '已驳回', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-        MERGED: { text: '已合并', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-        OFFLINE: { text: '已下架', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+        REJECTED: { text: '已驳回', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
       };
 
-      function createInitialState() {
-        return {
-          activeTab: 'browse',
-          authViewMode: 'login', // 'login' | 'register' | 'reset'
-          selectedCategoryId: 'ALL',
-          selectedFavFolder: 'ALL',
-          searchQuery: '',
-          forceOriginalSearch: false,
-          searchHistory: ['人工智能', '光合作用', '丝绸之路'],
-          activeEntryId: 'e1',
-          editingEntryId: null,
-          currentUserId: 'guest',
-          users: [
-            { id: 'guest', account: 'guest', password: '', email: '', nickname: '游客', role: 'GUEST', status: 'ACTIVE', bio: '未登录访客，可检索与阅读已发布词条' },
-            { id: 'u_user', account: 'user01', password: '123456', email: 'user01@wiki.demo', nickname: '普通用户01', role: 'USER', status: 'ACTIVE', bio: '百科爱好者，可评论、收藏与申请编辑资格' },
-            { id: 'u_user2', account: 'user02', password: '123456', email: 'user02@wiki.demo', nickname: '普通用户02', role: 'USER', status: 'ACTIVE', bio: '历史与经济领域阅读者' },
-            { id: 'u_user3', account: 'user03', password: '123456', email: 'user03@wiki.demo', nickname: '普通用户03', role: 'USER', status: 'ACTIVE', bio: '物理与天文爱好者，准备申请编辑者' },
-            { id: 'u_editor', account: 'editor01', password: '123456', email: 'editor01@wiki.demo', nickname: '词条编辑01', role: 'EDITOR', status: 'ACTIVE', bio: '计算机与自然科学领域词条维护者' },
-            { id: 'u_editor2', account: 'editor02', password: '123456', email: 'editor02@wiki.demo', nickname: '词条编辑02', role: 'EDITOR', status: 'ACTIVE', bio: '生命科学与医学词条编辑' },
-            { id: 'u_editor3', account: 'editor03', password: '123456', email: 'editor03@wiki.demo', nickname: '词条编辑03', role: 'EDITOR', status: 'ACTIVE', bio: '世界史与人文社科词条编辑' },
-            { id: 'u_reviewer', account: 'reviewer01', password: '123456', email: 'reviewer01@wiki.demo', nickname: '内容审核01', role: 'REVIEWER', status: 'ACTIVE', bio: '负责待审词条审核与社区举报处理' },
-            { id: 'u_admin', account: 'admin', password: '123456', email: 'admin@wiki.demo', nickname: '系统管理员', role: 'ADMIN', status: 'ACTIVE', bio: '负责分类版本维护、权限审批与系统治理' }
-          ],
-          categories: [
-            { id: 'c1', parentId: null, name: '计算机科学', sortOrder: 1 },
-            { id: 'c1-1', parentId: 'c1', name: '人工智能与数据', sortOrder: 1 },
-            { id: 'c1-2', parentId: 'c1', name: '系统与网络', sortOrder: 2 },
-            { id: 'c2', parentId: null, name: '自然科学', sortOrder: 2 },
-            { id: 'c2-1', parentId: 'c2', name: '物理与天文', sortOrder: 1 },
-            { id: 'c2-2', parentId: 'c2', name: '生命科学', sortOrder: 2 },
-            { id: 'c3', parentId: null, name: '历史文化', sortOrder: 3 },
-            { id: 'c3-1', parentId: 'c3', name: '中国古代史', sortOrder: 1 },
-            { id: 'c3-2', parentId: 'c3', name: '世界文明', sortOrder: 2 },
-            { id: 'c4', parentId: null, name: '生活与经济', sortOrder: 4 }
-          ],
-          entries: [
-            {
-              id: 'e1',
-              title: '人工智能',
-              aliases: ['AI', 'Artificial Intelligence', '机器智能'],
-              categoryId: 'c1-1',
-              revisionTag: '修订版 2.1',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 18:20',
-              summary: '人工智能是研究、开发用于模拟、延伸和扩展人类智能的理论、方法、技术及应用系统的计算机科学分支。',
-              infobox: {
-                '英文名': 'Artificial Intelligence',
-                '所属学科': '计算机科学',
-                '提出年份': '1956年（达特茅斯会议）',
-                '核心分支': '机器学习 / 自然语言处理 / 计算机视觉'
-              },
-              sections: [
-                {
-                  heading: '概念概述',
-                  body: '人工智能旨在让机器具备感知、推理、学习与决策能力。现代人工智能的核心驱动力来自 [[机器学习]]，尤其是以多层神经网络为基础的 [[深度学习]] 技术。'
-                },
-                {
-                  heading: '主要应用场景',
-                  body: '目前人工智能已广泛应用于机器翻译、医学影像分析、自动驾驶与科学计算等领域，并与 [[计算机网络]] 和 [[关系型数据库]] 等基础设施深度融合。'
-                }
-              ]
-            },
-            {
-              id: 'e2',
-              title: '机器学习',
-              aliases: ['Machine Learning', 'ML'],
-              categoryId: 'c1-1',
-              revisionTag: '修订版 1.4',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 18:05',
-              summary: '机器学习是人工智能的核心子领域，通过从历史数据中自动学习规律与模式，使计算机无需显式编程即可完成预测或决策任务。',
-              infobox: {
-                '英文名': 'Machine Learning',
-                '上级领域': '人工智能',
-                '常见范式': '监督学习 / 无监督学习 / 强化学习'
-              },
-              sections: [
-                {
-                  heading: '基本原理',
-                  body: '作为 [[人工智能]] 的核心方法论，机器学习通过构建数学模型并利用训练数据不断优化参数，从而在新数据上实现泛化。近年来，[[深度学习]] 在非结构化数据处理中表现尤为突出。'
-                }
-              ]
-            },
-            {
-              id: 'e3',
-              title: '深度学习',
-              aliases: ['Deep Learning', 'DL', '深度神经网络'],
-              categoryId: 'c1-1',
-              revisionTag: '修订版 1.2',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 17:50',
-              summary: '深度学习是基于多层人工神经网络的机器学习方法，能够从海量原始数据中自动提取多层次特征表示。',
-              infobox: {
-                '英文名': 'Deep Learning',
-                '上级领域': '机器学习',
-                '典型架构': 'CNN / RNN / Transformer'
-              },
-              sections: [
-                {
-                  heading: '技术演进',
-                  body: '深度学习继承自 [[机器学习]] 的表征学习思想，依托 GPU 算力与大规模语料库，推动了当代 [[人工智能]] 在语音、图像与大语言模型上的突破。'
-                }
-              ]
-            },
-            {
-              id: 'e12',
-              title: '计算机网络',
-              aliases: ['Computer Network', '互联网基础'],
-              categoryId: 'c1-2',
-              revisionTag: '修订版 1.3',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 16:40',
-              summary: '计算机网络是将地理位置不同、具有独立功能的多台计算机及外部设备通过通信链路连接起来，实现资源共享与信息传递的系统。',
-              infobox: {
-                '核心协议栈': 'TCP/IP 协议族',
-                '分层模型': 'OSI 七层 / TCP/IP 四层',
-                '典型应用': 'HTTP / DNS / SMTP'
-              },
-              sections: [
-                {
-                  heading: '分层体系结构',
-                  body: '现代网络普遍采用分层设计思想，由底层物理链路向上封装为网络层、传输层与应用层，与 [[操作系统]] 内核协议栈协作完成数据包收发。'
-                }
-              ]
-            },
-            {
-              id: 'e13',
-              title: '操作系统',
-              aliases: ['Operating System', 'OS'],
-              categoryId: 'c1-2',
-              revisionTag: '修订版 1.6',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_admin',
-              updatedAt: '2026-11-22 16:10',
-              summary: '操作系统是管理计算机硬件与软件资源的系统软件，负责进程调度、内存管理、文件系统及设备驱动等核心职责。',
-              infobox: {
-                '英文名': 'Operating System',
-                '核心功能': '进程管理 / 内存管理 / 文件系统',
-                '常见系统': 'Linux / Windows / macOS'
-              },
-              sections: [
-                {
-                  heading: '资源抽象与隔离',
-                  body: '操作系统向上层应用（如 [[关系型数据库]]）提供统一的系统调用接口，并通过虚拟内存与进程调度保障多任务并发安全运行，同时借助 [[计算机网络]] 协议栈实现跨机通信。'
-                }
-              ]
-            },
-            {
-              id: 'e14',
-              title: '关系型数据库',
-              aliases: ['RDBMS', 'SQL数据库'],
-              categoryId: 'c1-2',
-              revisionTag: '修订版 1.1',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 15:45',
-              summary: '关系型数据库是建立在关系模型基础上的数据库系统，使用二维表组织数据并支持结构化查询语言（SQL）与 ACID 事务特性。',
-              infobox: {
-                '查询语言': 'SQL',
-                '事务特性': '原子性 / 一致性 / 隔离性 / 持久性',
-                '代表产品': 'MySQL / PostgreSQL'
-              },
-              sections: [
-                {
-                  heading: '索引与事务机制',
-                  body: '关系型数据库通常基于 [[操作系统]] 文件系统构建 B+ 树索引以加速检索，并通过预写日志（WAL）与锁机制保障高并发下的数据一致性。'
-                }
-              ]
-            },
-            {
-              id: 'e4',
-              title: '光合作用',
-              aliases: ['Photosynthesis'],
-              categoryId: 'c2-2',
-              revisionTag: '修订版 1.3',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 17:30',
-              summary: '光合作用是绿色植物、藻类及部分细菌利用光能，将二氧化碳和水转化为有机物并释放氧气的过程。',
-              infobox: {
-                '英文名': 'Photosynthesis',
-                '发生场所': '叶绿体',
-                '原料': '二氧化碳、水、光能',
-                '产物': '有机物（葡萄糖）、氧气'
-              },
-              sections: [
-                {
-                  heading: '光反应与暗反应',
-                  body: '光合作用通常分为依赖光照的光反应阶段与在基质中进行的碳固定（卡尔文循环）阶段，是 [[太阳系]] 中地球生物圈能量流转与碳氧平衡的基础。'
-                }
-              ]
-            },
-            {
-              id: 'e15',
-              title: 'DNA双螺旋结构',
-              aliases: ['脱氧核糖核酸', 'DNA'],
-              categoryId: 'c2-2',
-              revisionTag: '修订版 1.2',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_reviewer',
-              updatedAt: '2026-11-22 15:20',
-              summary: 'DNA双螺旋结构由沃森与克里克于 1953 年提出，揭示了遗传信息以碱基互补配对方式存储与半保留复制的分子机制。',
-              infobox: {
-                '提出年份': '1953年',
-                '碱基配对': 'A-T / C-G',
-                '生物学意义': '阐明遗传信息复制与传递机制'
-              },
-              sections: [
-                {
-                  heading: '结构特征',
-                  body: '两条反向平行的脱氧核苷酸链盘绕形成右手双螺旋，外侧为磷酸-脱氧核糖骨架，内侧通过氢键实现碱基配对，支撑了包括 [[光合作用]] 相关酶系在内的生命活动编码。'
-                }
-              ]
-            },
-            {
-              id: 'e5',
-              title: '万有引力定律',
-              aliases: ['万有引力', 'Law of Universal Gravitation'],
-              categoryId: 'c2-1',
-              revisionTag: '修订版 1.1',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_reviewer',
-              updatedAt: '2026-11-22 17:15',
-              summary: '由艾萨克·牛顿于 1687 年提出，指出宇宙中任意两个质点之间都存在相互吸引力，其大小与质量乘积成正比、与距离平方成反比。',
-              infobox: {
-                '提出者': '艾萨克·牛顿',
-                '发表年份': '1687年',
-                '数学表达': 'F = G·m₁m₂ / r²'
-              },
-              sections: [
-                {
-                  heading: '天体力学意义',
-                  body: '万有引力定律成功解释了 [[太阳系]] 内行星围绕太阳公转的轨道规律，以及地球潮汐现象，奠定了经典力学的基石。'
-                }
-              ]
-            },
-            {
-              id: 'e6',
-              title: '太阳系',
-              aliases: ['Solar System'],
-              categoryId: 'c2-1',
-              revisionTag: '修订版 1.5',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_reviewer',
-              updatedAt: '2026-11-22 16:55',
-              summary: '太阳系是以太阳为中心，并受其引力束缚的天体系统，包含八大行星、矮行星、卫星以及小行星带等天体。',
-              infobox: {
-                '中心恒星': '太阳',
-                '八大行星': '水、金、地、火、木、土、天王、海王星',
-                '所在星系': '银河系猎户臂'
-              },
-              sections: [
-                {
-                  heading: '运行规律',
-                  body: '太阳系中所有行星均在 [[万有引力定律]] 支配下沿椭圆轨道绕太阳运行。其中地球位于宜居带内，适宜液态水存在并孕育了依赖 [[光合作用]] 的生态系统。'
-                }
-              ]
-            },
-            {
-              id: 'e16',
-              title: '电磁感应',
-              aliases: ['法拉第电磁感应', 'Electromagnetic Induction'],
-              categoryId: 'c2-1',
-              revisionTag: '修订版 1.0',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_admin',
-              updatedAt: '2026-11-22 14:50',
-              summary: '电磁感应指闭合电路的一部分导体在磁场中做切割磁感线运动，或穿过闭合回路的磁通量发生变化时产生感应电动势的现象。',
-              infobox: {
-                '发现者': '迈克尔·法拉第（1831年）',
-                '核心定律': '法拉第定律 / 楞次定律',
-                '典型应用': '发电机 / 变压器 / 无线充电'
-              },
-              sections: [
-                {
-                  heading: '工程与科学影响',
-                  body: '与 [[万有引力定律]] 推动经典力学类似，电磁感应的发现开启了人类电气化时代，为现代电力系统与信息设备奠定了物理基础。'
-                }
-              ]
-            },
-            {
-              id: 'e7',
-              title: '丝绸之路',
-              aliases: ['Silk Road', '陆上丝绸之路'],
-              categoryId: 'c3-1',
-              revisionTag: '修订版 1.0',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_admin',
-              updatedAt: '2026-11-22 16:30',
-              summary: '丝绸之路是古代连接中国与中亚、西亚乃至欧洲的陆上与海上商贸通道网络，促进了东西方商品、技术与文化交流。',
-              infobox: {
-                '兴起时期': '西汉（张骞出使西域）',
-                '起点': '长安（今西安）',
-                '历史意义': '东西方文明与贸易交流通道'
-              },
-              sections: [
-                {
-                  heading: '文化与商贸交流',
-                  body: '除了丝绸、瓷器与茶叶等商品外，造纸术、[[活字印刷术]] 等技术与各地农作物、艺术风格也沿丝绸之路双向传播。'
-                }
-              ]
-            },
-            {
-              id: 'e17',
-              title: '活字印刷术',
-              aliases: ['泥活字', 'Movable Type'],
-              categoryId: 'c3-1',
-              revisionTag: '修订版 1.1',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_reviewer',
-              updatedAt: '2026-11-22 14:15',
-              summary: '活字印刷术由北宋毕昇发明，通过可重复排版组合的单字印模替代整版雕版，大幅提升了书籍印制效率与知识传播速度。',
-              infobox: {
-                '发明者': '毕昇（北宋庆历年间）',
-                '材质演进': '胶泥活字 → 木活字 / 金属活字',
-                '历史地位': '中国古代四大发明之一'
-              },
-              sections: [
-                {
-                  heading: '向外传播与影响',
-                  body: '活字印刷理念经 [[丝绸之路]] 与海上通道向欧亚各地扩散，对后来欧洲书籍普及以及 [[文艺复兴]] 时期的思想传播产生了深远影响。'
-                }
-              ]
-            },
-            {
-              id: 'e18',
-              title: '文艺复兴',
-              aliases: ['Renaissance'],
-              categoryId: 'c3-2',
-              revisionTag: '修订版 1.2',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_admin',
-              updatedAt: '2026-11-22 13:40',
-              summary: '文艺复兴是 14 至 16 世纪兴起于意大利并扩展至欧洲的思想文化运动，以人文主义为核心，推动了艺术、文学与近代科学的发展。',
-              infobox: {
-                '时间跨度': '14世纪—16世纪',
-                '发源地': '意大利佛罗伦萨等城邦',
-                '代表人物': '达·芬奇 / 米开朗基罗 / 但丁'
-              },
-              sections: [
-                {
-                  heading: '人文主义与科学启蒙',
-                  body: '文艺复兴倡导回归古典文化与理性观察，印刷技术（参见 [[活字印刷术]]）加速了新思想的流传，为近代天文学与物理学突破铺平了道路。'
-                }
-              ]
-            },
-            {
-              id: 'e19',
-              title: '通货膨胀',
-              aliases: ['通胀', 'Inflation'],
-              categoryId: 'c4',
-              revisionTag: '修订版 1.0',
-              status: 'PUBLISHED',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 13:10',
-              summary: '通货膨胀指在信用货币制度下，一段时期内一国商品和服务的总体价格水平持续普遍上涨，导致货币购买力下降的经济现象。',
-              infobox: {
-                '常见衡量指标': 'CPI（居民消费价格指数）',
-                '主要成因': '需求拉动 / 成本推动 / 货币超发',
-                '调控工具': '利率调整 / 存款准备金率'
-              },
-              sections: [
-                {
-                  heading: '对日常生活的影响',
-                  body: '温和的通货膨胀常伴随经济增长，而高通胀会侵蚀居民储蓄购买力，因此各国央行通常以稳定物价和充分就业为核心货币政策目标。'
-                }
-              ]
-            },
-            {
-              id: 'e8',
-              title: 'AI（旧词条）',
-              aliases: ['AI旧称'],
-              categoryId: 'c1-1',
-              revisionTag: '修订版 1.0',
-              status: 'MERGED',
-              redirectEntryId: 'e1',
-              authorId: 'u_editor',
-              updatedAt: '2026-11-20 14:00',
-              summary: '该简称词条已合并至正式中文词条“人工智能”。',
-              infobox: { '当前状态': '重复词条已归并' },
-              sections: [{ heading: '说明', body: '已归并至 [[人工智能]]。' }]
-            },
-            {
-              id: 'e9',
-              title: '测试违规词条（已下架）',
-              aliases: ['违规示例'],
-              categoryId: 'c3-1',
-              revisionTag: '修订版 1.0',
-              status: 'OFFLINE',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-21 10:00',
-              summary: '因内容失实被审核员下架，用于演示失效词条引导页。',
-              infobox: {},
-              sections: []
-            },
-            {
-              id: 'e10',
-              title: '量子计算',
-              aliases: ['Quantum Computing'],
-              categoryId: 'c1-1',
-              revisionTag: '修订版 1.0',
-              status: 'PENDING',
-              isUpdate: false,
-              pendingChangeLog: '新建词条提交审核',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 20:15',
-              summary: '量子计算是利用量子叠加与量子纠缠等量子力学原理进行高速信息处理的新型计算范式。',
-              infobox: { '基本单位': '量子比特（Qubit）', '所属学科': '计算机科学 / 量子物理' },
-              sections: [{ heading: '核心原理', body: '与经典比特不同，量子比特可处于叠加态，在特定密码分解与优化问题上具有潜在指数级加速能力。' }]
-            },
-            {
-              id: 'e20',
-              title: '区块链技术',
-              aliases: ['Blockchain', '分布式账本'],
-              categoryId: 'c1-2',
-              revisionTag: '修订版 1.0',
-              status: 'PENDING',
-              isUpdate: false,
-              pendingChangeLog: '补充共识机制与哈希链结构说明',
-              redirectEntryId: null,
-              authorId: 'u_reviewer',
-              updatedAt: '2026-11-22 20:40',
-              summary: '区块链是一种按时间顺序将数据区块以链式结构组合，并以密码学方式保证不可篡改与去中心化共识的分布式账本技术。',
-              infobox: { '核心特性': '去中心化 / 不可篡改 / 可追溯', '常见共识': 'PoW / PoS' },
-              sections: [{ heading: '基本机制', body: '区块链依托 [[计算机网络]] 点对点传输，通过哈希指针将相邻区块紧密关联。' }]
-            },
-            {
-              id: 'e11',
-              title: '相对论（待修改稿）',
-              aliases: ['Relativity'],
-              categoryId: 'c2-1',
-              revisionTag: '修订版 0.9',
-              status: 'REJECTED',
-              rejectReason: '缺少狭义与广义相对论的核心区分说明，请补充后再提交或直接删除。',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 19:40',
-              summary: '爱因斯坦提出的关于时空与引力的现代物理学基础理论。',
-              infobox: { '提出者': '阿尔伯特·爱因斯坦' },
-              sections: [{ heading: '简介', body: '相对论改变了经典牛顿力学中的绝对时空观。' }]
-            },
-            {
-              id: 'e21',
-              title: '大语言模型（草稿）',
-              aliases: ['LLM', 'Large Language Model'],
-              categoryId: 'c1-1',
-              revisionTag: '草稿 0.5',
-              status: 'DRAFT',
-              redirectEntryId: null,
-              authorId: 'u_editor',
-              updatedAt: '2026-11-22 21:05',
-              summary: '基于 Transformer 架构在超大规模文本语料上预训练而成的深度学习语言模型。',
-              infobox: { '基础架构': 'Transformer', '上级领域': '深度学习' },
-              sections: [{ heading: '待补充内容', body: '后续补充预训练、指令微调与对齐阶段说明，并关联 [[深度学习]]。' }]
-            },
-            {
-              id: 'e22',
-              title: '细胞呼吸（草稿）',
-              aliases: ['Cellular Respiration'],
-              categoryId: 'c2-2',
-              revisionTag: '草稿 0.4',
-              status: 'DRAFT',
-              redirectEntryId: null,
-              authorId: 'u_reviewer',
-              updatedAt: '2026-11-22 20:50',
-              summary: '细胞内将葡萄糖等有机物逐步氧化分解并释放能量合成 ATP 的代谢过程。',
-              infobox: { '主要场所': '细胞质基质 / 线粒体', '产物': 'ATP / 二氧化碳 / 水' },
-              sections: [{ heading: '有氧与无氧呼吸', body: '与 [[光合作用]] 共同构成生物圈能量代谢循环。' }]
-            },
-            {
-              id: 'e23',
-              title: '工业革命（待修改稿）',
-              aliases: ['Industrial Revolution'],
-              categoryId: 'c3-2',
-              revisionTag: '修订版 0.8',
-              status: 'REJECTED',
-              rejectReason: '请区分第一次蒸汽机革命与第二次电气化革命的时间节点后再提交。',
-              redirectEntryId: null,
-              authorId: 'u_admin',
-              updatedAt: '2026-11-22 19:15',
-              summary: '18世纪中叶发端于英国的技术与生产方式重大变革，推动人类社会由手工工场迈入机器大工业时代。',
-              infobox: { '发源地': '英国', '标志发明': '改良蒸汽机' },
-              sections: [{ heading: '历史背景', body: '近代科学进步与商业资本积累共同催生了工业革命。' }]
-            }
-          ],
-          versions: [
-            {
-              id: 'v1',
-              entryId: 'e1',
-              versionNo: 1,
-              editorId: 'u_editor',
-              changeLog: '初版创建：补充人工智能基本定义',
-              createdAt: '2026-11-20 12:00',
-              snapshot: {
-                title: '人工智能',
-                summary: '人工智能是研究让计算机模拟人类智能行为的计算机科学分支。',
-                infobox: { '英文名': 'Artificial Intelligence', '所属学科': '计算机科学' },
-                sections: [{ heading: '概念概述', body: '人工智能的核心技术之一是 [[机器学习]]。' }]
-              }
-            },
-            {
-              id: 'v2',
-              entryId: 'e1',
-              versionNo: 2,
-              editorId: 'u_editor',
-              changeLog: '补充达特茅斯会议年份、深度学习链接与应用场景',
-              createdAt: '2026-11-22 18:20',
-              snapshot: {
-                title: '人工智能',
-                summary: '人工智能是研究、开发用于模拟、延伸和扩展人类智能的理论、方法、技术及应用系统的计算机科学分支。',
-                infobox: { '英文名': 'Artificial Intelligence', '所属学科': '计算机科学', '提出年份': '1956年（达特茅斯会议）', '核心分支': '机器学习 / 自然语言处理 / 计算机视觉' },
-                sections: [
-                  { heading: '概念概述', body: '人工智能旨在让机器具备感知、推理、学习与决策能力。现代人工智能的核心驱动力来自 [[机器学习]]，尤其是以多层神经网络为基础的 [[深度学习]] 技术。' },
-                  { heading: '主要应用场景', body: '目前人工智能已广泛应用于机器翻译、医学影像分析、自动驾驶与科学计算等领域，并与 [[计算机网络]] 和 [[关系型数据库]] 等基础设施深度融合。' }
-                ]
-              }
-            },
-            {
-              id: 'v3',
-              entryId: 'e4',
-              versionNo: 1,
-              editorId: 'u_editor',
-              changeLog: '初版创建：补充光合作用原料与产物',
-              createdAt: '2026-11-21 09:30',
-              snapshot: {
-                title: '光合作用',
-                summary: '绿色植物利用阳光把二氧化碳和水合成有机物的过程。',
-                infobox: { '发生场所': '叶绿体', '产物': '有机物、氧气' },
-                sections: [{ heading: '光反应与暗反应', body: '光合作用包含光反应与暗反应两个阶段。' }]
-              }
-            },
-            {
-              id: 'v4',
-              entryId: 'e6',
-              versionNo: 1,
-              editorId: 'u_reviewer',
-              changeLog: '初版创建：列出太阳系八大行星信息',
-              createdAt: '2026-11-21 15:10',
-              snapshot: {
-                title: '太阳系',
-                summary: '以太阳为中心的恒星系统，包含八大行星。',
-                infobox: { '中心恒星': '太阳', '八大行星': '水、金、地、火、木、土、天王、海王星' },
-                sections: [{ heading: '运行规律', body: '行星在引力作用下围绕太阳公转。' }]
-              }
-            },
-            {
-              id: 'v5',
-              entryId: 'e7',
-              versionNo: 1,
-              editorId: 'u_admin',
-              changeLog: '初版创建：补充西汉张骞出使西域背景',
-              createdAt: '2026-11-21 11:00',
-              snapshot: {
-                title: '丝绸之路',
-                summary: '古代东西方陆上商贸往来的重要通道。',
-                infobox: { '起点': '长安（今西安）' },
-                sections: [{ heading: '文化与商贸交流', body: '古代丝绸与瓷器经此通道输往中亚和欧洲。' }]
-              }
-            }
-          ],
-          maintainLogs: [
-            {
-              id: 'ml3',
-              actionType: 'RECAT_ENTRY',
-              label: '修改分类：「通货膨胀」（历史文化 → 生活与经济）',
-              operatorName: '系统管理员',
-              createdAt: '2026-11-22 13:15',
-              undone: false,
-              payload: { entryId: 'e19', oldCatId: 'c3', newCatId: 'c4' }
-            },
-            {
-              id: 'ml2',
-              actionType: 'ADD_CAT',
-              label: '新增分类「生活与经济」',
-              operatorName: '系统管理员',
-              createdAt: '2026-11-22 13:05',
-              undone: false,
-              payload: { catId: 'c4' }
-            },
-            {
-              id: 'ml1',
-              actionType: 'MERGE_ENTRY',
-              label: '合并重复词条：「AI（旧词条）」→「人工智能」',
-              operatorName: '系统管理员',
-              createdAt: '2026-11-20 14:00',
-              undone: false,
-              payload: { srcId: 'e8', oldStatus: 'PUBLISHED', oldRedirectId: null }
-            }
-          ],
-          comments: [
-            { id: 'cm1', entryId: 'e1', userId: 'u_user', content: '基础属性面板很直观，建议后续补充一下图灵测试的关联词条。', likes: ['u_editor', 'u_reviewer'], createdAt: '2026-11-22 19:05' },
-            { id: 'cm2', entryId: 'e1', userId: 'u_user2', content: '点击正文里的“机器学习”和“深度学习”可以直接跳转，串起来看很方便。', likes: ['u_user'], createdAt: '2026-11-22 19:18' },
-            { id: 'cm3', entryId: 'e2', userId: 'u_user', content: '监督学习和无监督学习的区别可以再举一个生活里的例子。', likes: ['u_editor'], createdAt: '2026-11-22 19:30' },
-            { id: 'cm4', entryId: 'e4', userId: 'u_reviewer', content: '公式与场所写得很清晰，适合作为自然科学基础词条模板。', likes: ['u_user', 'u_editor'], createdAt: '2026-11-22 19:20' },
-            { id: 'cm5', entryId: 'e4', userId: 'u_user2', content: '建议在相关词条里补充“细胞呼吸”，方便对比记忆。', likes: [], createdAt: '2026-11-22 20:02' },
-            { id: 'cm6', entryId: 'e5', userId: 'u_user', content: '公式排版清楚，希望能把引力常量 G 的近似值写进基础信息面板。', likes: ['u_reviewer'], createdAt: '2026-11-22 19:45' },
-            { id: 'cm7', entryId: 'e6', userId: 'u_user2', content: '八大行星顺序一目了然，适合中学生快速查阅。', likes: ['u_user'], createdAt: '2026-11-22 18:50' },
-            { id: 'cm8', entryId: 'e7', userId: 'u_user', content: '可以顺便提一下海上丝绸之路的起点泉州与广州。', likes: ['u_admin'], createdAt: '2026-11-22 18:10' },
-            { id: 'cm9', entryId: 'e12', userId: 'u_user', content: 'OSI 七层和 TCP/IP 四层对照写进正文会更实用。', likes: ['u_editor'], createdAt: '2026-11-22 17:40' },
-            { id: 'cm10', entryId: 'e13', userId: 'u_editor', content: '已关联到关系型数据库和计算机网络词条，方便复习计算机基础四件套。', likes: ['u_admin', 'u_user'], createdAt: '2026-11-22 17:15' },
-            { id: 'cm11', entryId: 'e17', userId: 'u_user2', content: '原来活字印刷术和文艺复兴之间有这样的历史脉络关联。', likes: ['u_reviewer'], createdAt: '2026-11-22 16:30' },
-            { id: 'cm12', entryId: 'e19', userId: 'u_user', content: 'CPI 指标解释得很通俗，期待后续补充“通货紧缩”词条。', likes: [], createdAt: '2026-11-22 15:55' }
-          ],
-          favorites: [
-            { userId: 'u_user', entryId: 'e1', folder: '重点复习', note: '包含人工智能三大核心分支，期末概念题重点', createdAt: '2026-11-22 19:00' },
-            { userId: 'u_user', entryId: 'e4', folder: '常用参考', note: '光反应与暗反应场所对照', createdAt: '2026-11-22 19:06' },
-            { userId: 'u_user', entryId: 'e6', folder: '默认收藏夹', note: '', createdAt: '2026-11-22 19:08' },
-            { userId: 'u_user', entryId: 'e12', folder: '重点复习', note: 'TCP/IP 与 OSI 分层对比参考', createdAt: '2026-11-22 19:12' },
-            { userId: 'u_user', entryId: 'e8', folder: '默认收藏夹', note: '旧链接重定向演示用', createdAt: '2026-11-22 19:15' },
-            { userId: 'u_editor', entryId: 'e1', folder: '常用参考', note: '作为标准词条排版范例', createdAt: '2026-11-22 18:25' },
-            { userId: 'u_editor', entryId: 'e13', folder: '重点复习', note: '操作系统核心职责概览', createdAt: '2026-11-22 18:30' },
-            { userId: 'u_editor', entryId: 'e14', folder: '默认收藏夹', note: '', createdAt: '2026-11-22 18:40' },
-            { userId: 'u_reviewer', entryId: 'e5', folder: '常用参考', note: '经典力学公式校对', createdAt: '2026-11-22 17:20' },
-            { userId: 'u_reviewer', entryId: 'e15', folder: '默认收藏夹', note: '', createdAt: '2026-11-22 17:25' },
-            { userId: 'u_admin', entryId: 'e7', folder: '常用参考', note: '历史文化类示范词条', createdAt: '2026-11-22 16:35' },
-            { userId: 'u_admin', entryId: 'e18', folder: '默认收藏夹', note: '', createdAt: '2026-11-22 16:40' }
-          ],
-          history: [
-            { userId: 'u_user', entryId: 'e1', viewedAt: '2026-11-22 20:10' },
-            { userId: 'u_user', entryId: 'e12', viewedAt: '2026-11-22 19:55' },
-            { userId: 'u_user', entryId: 'e5', viewedAt: '2026-11-22 19:40' },
-            { userId: 'u_user', entryId: 'e4', viewedAt: '2026-11-22 19:18' },
-            { userId: 'u_user', entryId: 'e19', viewedAt: '2026-11-22 18:50' },
-            { userId: 'u_editor', entryId: 'e1', viewedAt: '2026-11-22 18:22' },
-            { userId: 'u_editor', entryId: 'e2', viewedAt: '2026-11-22 18:08' },
-            { userId: 'u_editor', entryId: 'e14', viewedAt: '2026-11-22 17:50' },
-            { userId: 'u_reviewer', entryId: 'e15', viewedAt: '2026-11-22 17:30' },
-            { userId: 'u_reviewer', entryId: 'e17', viewedAt: '2026-11-22 16:50' },
-            { userId: 'u_admin', entryId: 'e7', viewedAt: '2026-11-22 16:45' },
-            { userId: 'u_admin', entryId: 'e13', viewedAt: '2026-11-22 16:15' }
-          ],
-          editorApps: [
-            { id: 'app1', userId: 'u_user', reason: '计算机专业背景，希望参与人工智能与自然科学类词条的编写和校对。', status: 'PENDING', reviewerId: null, reviewNote: '', createdAt: '2026-11-22 20:00' },
-            { id: 'app2', userId: 'u_user2', reason: '平时常整理历史文化与经济学笔记，希望能补充世界文明板块词条。', status: 'PENDING', reviewerId: null, reviewNote: '', createdAt: '2026-11-22 20:25' },
-            { id: 'app3', userId: 'u_user3', reason: '熟悉天文学与经典力学基础，希望协助完善物理与天文子分类词条。', status: 'PENDING', reviewerId: null, reviewNote: '', createdAt: '2026-11-22 21:10' },
-            { id: 'app_ok1', userId: 'u_editor', reason: '长期维护计算机科学词条，具备规范的文献整理习惯。', status: 'APPROVED', reviewerId: 'u_reviewer', reviewNote: '审核通过', createdAt: '2026-11-18 10:00', reviewedAt: '2026-11-18 14:20' },
-            { id: 'app_ok2', userId: 'u_editor2', reason: '生物科学方向，计划补充细胞生物学与生态学基础词条。', status: 'APPROVED', reviewerId: 'u_reviewer', reviewNote: '审核通过', createdAt: '2026-11-19 09:30', reviewedAt: '2026-11-19 11:15' },
-            { id: 'app_ok3', userId: 'u_editor3', reason: '历史学爱好者，擅长整理古代商贸与文明交流专题。', status: 'APPROVED', reviewerId: 'u_admin', reviewNote: '管理员核准', createdAt: '2026-11-20 15:00', reviewedAt: '2026-11-20 16:40' }
-          ],
-          reports: [
-            { id: 'rep1', entryId: 'e5', submitterId: 'u_user', type: '内容纠错', reason: '建议在属性面板中补充引力常量 G 的近似数值说明。', status: 'PENDING', handlerId: null, resultNote: '', createdAt: '2026-11-22 20:30' },
-            { id: 'rep2', entryId: 'e7', submitterId: 'u_user2', type: '内容纠错', reason: '建议补充海上丝绸之路的相关描述，使历史脉络更完整。', status: 'PENDING', handlerId: null, resultNote: '', createdAt: '2026-11-22 20:45' },
-            { id: 'rep3', entryId: 'e19', submitterId: 'u_user', type: '违规举报', reason: '示例举报：排查是否存在外部推广链接或失实表述。', status: 'PENDING', handlerId: null, resultNote: '', createdAt: '2026-11-22 20:55' }
-          ],
-          notifications: [
-            { id: 'n1', userId: 'u_user', text: '欢迎使用智汇百科系统！你可以在个人中心查看收藏、浏览历史与编辑者申请进度。', read: false, createdAt: '2026-11-22 20:00' },
-            { id: 'n2', userId: 'u_user', text: '你的评论「基础属性面板很直观…」收到了 2 个点赞。', read: false, createdAt: '2026-11-22 20:12' },
-            { id: 'n3', userId: 'u_editor', text: '词条「相对论（待修改稿）」未通过审核，可在词条编辑台查看驳回理由并修改或删除。', read: false, createdAt: '2026-11-22 19:41' },
-            { id: 'n4', userId: 'u_editor', text: '词条「人工智能」已发布修订版 2.1，并自动归档历史快照 v2。', read: true, createdAt: '2026-11-22 18:21' },
-            { id: 'n5', userId: 'u_reviewer', text: '当前有 2 条待审词条与 3 条纠错举报等待处理。', read: false, createdAt: '2026-11-22 20:56' },
-            { id: 'n6', userId: 'u_admin', text: '收到 2 条新的编辑者资格申请，请前往“审核与治理”审批。', read: false, createdAt: '2026-11-22 20:26' }
-          ]
-        };
-      }
+      const DEMO_ACCOUNTS = [
+        { username: 'editor01', displayName: '词条编辑01', role: 'EDITOR' },
+        { username: 'editor02', displayName: '词条编辑02', role: 'EDITOR' },
+        { username: 'reviewer01', displayName: '内容审核01', role: 'REVIEWER' }
+      ];
 
-      const STORAGE_KEY = 'general_wiki_proto_v7';
-      let state = loadState();
-
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (!parsed.searchHistory) parsed.searchHistory = ['人工智能', '光合作用', '太阳系'];
-            if (!parsed.maintainLogs) parsed.maintainLogs = [];
-            return parsed;
-          }
-        } catch (e) {}
-        return createInitialState();
-      }
-
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {}
-      }
-
-      function nowStr() {
-        const d = new Date();
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-      }
-
-      function uid(prefix) {
-        return prefix + '_' + Math.random().toString(36).slice(2, 8);
-      }
+      const appState = {
+        activeTab: 'browse',
+        user: { authenticated: false, username: 'guest', displayName: '游客', role: 'GUEST' },
+        publishedList: [],
+        publishedLoading: false,
+        publishedError: '',
+        activeArticleId: null,
+        activeArticle: null,
+        activeArticleLoading: false,
+        activeArticleError: '',
+        mySubmissions: [],
+        myLoading: false,
+        myError: '',
+        pendingList: [],
+        pendingLoading: false,
+        pendingError: '',
+        editorDraft: { title: '', summary: '', body: '' },
+        submitting: false
+      };
 
       function esc(str) {
         return String(str == null ? '' : str)
@@ -880,30 +165,12 @@
           .replace(/"/g, '&quot;');
       }
 
-      function getCurrentUser() {
-        return state.users.find((u) => u.id === state.currentUserId) || state.users[0];
-      }
-
-      function getUserById(id) {
-        return state.users.find((u) => u.id === id) || { nickname: '未知用户', role: 'USER' };
-      }
-
-      function getCategoryName(catId) {
-        const c = state.categories.find((x) => x.id === catId);
-        if (!c) return '未分类';
-        if (c.parentId) {
-          const p = state.categories.find((x) => x.id === c.parentId);
-          return p ? `${p.name} / ${c.name}` : c.name;
-        }
-        return c.name;
-      }
-
-      function canEdit(user) {
-        return ['EDITOR', 'REVIEWER', 'ADMIN'].includes(user.role);
-      }
-
-      function canReview(user) {
-        return ['REVIEWER', 'ADMIN'].includes(user.role);
+      function formatTime(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return String(iso);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
       }
 
       function showToast(msg, type = 'info') {
@@ -924,379 +191,255 @@
         setTimeout(() => {
           el.classList.add('opacity-0', 'translate-y-2');
           setTimeout(() => el.remove(), 220);
-        }, 2600);
+        }, 2800);
       }
 
       function openModal(html) {
-        document.getElementById('modalContent').innerHTML = html;
-        document.getElementById('modalBackdrop').classList.remove('hidden');
+        const backdrop = document.getElementById('modalBackdrop');
+        const content = document.getElementById('modalContent');
+        content.innerHTML = html;
+        backdrop.classList.remove('hidden');
         if (window.lucide) lucide.createIcons();
       }
 
       function closeModal() {
         document.getElementById('modalBackdrop').classList.add('hidden');
-        document.getElementById('modalContent').innerHTML = '';
       }
 
-      function addNotice(userId, text) {
-        state.notifications.unshift({
-          id: uid('n'),
-          userId,
-          text,
-          read: false,
-          createdAt: nowStr()
+      async function apiFetch(url, options = {}) {
+        const res = await fetch(url, {
+          credentials: 'same-origin',
+          headers: {
+            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...(options.headers || {})
+          },
+          ...options
         });
+        const text = await res.text();
+        let data = null;
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = { message: text };
+          }
+        }
+        if (!res.ok) {
+          const err = new Error((data && data.message) || `请求失败 (${res.status})`);
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
       }
 
-      function pushSearchHistory(keyword) {
-        const kw = (keyword || '').trim();
-        if (!kw) return;
-        state.searchHistory = [kw, ...(state.searchHistory || []).filter((x) => x !== kw)].slice(0, 4);
-      }
-
-      function pushMaintainLog(actionType, label, payload) {
-        state.maintainLogs.unshift({
-          id: uid('ml'),
-          actionType,
-          label,
-          operatorName: getCurrentUser().nickname,
-          createdAt: nowStr(),
-          undone: false,
-          payload
-        });
-      }
-
-      function recordHistory(entryId) {
-        const user = getCurrentUser();
-        if (user.role === 'GUEST') return;
-        state.history = state.history.filter((h) => !(h.userId === user.id && h.entryId === entryId));
-        state.history.unshift({ userId: user.id, entryId, viewedAt: nowStr() });
-        if (state.history.length > 30) state.history.length = 30;
-      }
-
-      function renderWikiText(text) {
-        const safe = esc(text);
-        return safe.replace(/\[\[([^\]]+)\]\]/g, (_, name) => {
-          const target = state.entries.find((e) => e.title === name || (e.aliases || []).includes(name));
-          const targetId = target ? target.id : '';
-          return `<span class="wiki-link" data-wiki-target="${esc(targetId)}" data-wiki-name="${esc(name)}">${esc(name)}</span>`;
-        });
-      }
-
-      function openAuthView(mode = 'login') {
-        state.authViewMode = mode;
-        state.activeTab = 'auth';
-        render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-
-      /* ---------------- VERSION DIFF MODAL ---------------- */
-      function openVersionDiffModal(verId) {
-        const ver = state.versions.find((v) => v.id === verId);
-        if (!ver) return;
-        const entry = state.entries.find((e) => e.id === ver.entryId);
-        if (!entry) return;
-        const isAdmin = getCurrentUser().role === 'ADMIN';
-        const oldSnap = ver.snapshot || {};
-        const curSnap = {
-          title: entry.title,
-          summary: entry.summary,
-          infobox: entry.infobox || {},
-          sections: entry.sections || []
-        };
-
-        const oldInfoboxLines = Object.entries(oldSnap.infobox || {}).map(([k, v]) => `${k}: ${v}`).join('\n') || '（无）';
-        const curInfoboxLines = Object.entries(curSnap.infobox || {}).map(([k, v]) => `${k}: ${v}`).join('\n') || '（无）';
-        const oldBody = (oldSnap.sections || []).map((s) => `【${s.heading}】${s.body}`).join('\n\n') || '（无）';
-        const curBody = (curSnap.sections || []).map((s) => `【${s.heading}】${s.body}`).join('\n\n') || '（无）';
-
-        const diffRow = (label, oldVal, newVal) => {
-          const changed = oldVal !== newVal;
-          return `
-            <div class="border border-slate-200 rounded-lg overflow-hidden">
-              <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
-                <span>${esc(label)}</span>
-                <span class="text-[11px] px-2 py-0.5 rounded-full ${changed ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}">${changed ? '有变更' : '未变化'}</span>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 text-xs">
-                <div class="p-3 ${changed ? 'bg-rose-50/50' : 'bg-white'}">
-                  <div class="text-[11px] font-medium text-rose-700 mb-1">历史版本 v${ver.versionNo}（${esc(ver.createdAt)}）</div>
-                  <div class="whitespace-pre-wrap text-slate-700 leading-relaxed">${esc(oldVal)}</div>
-                </div>
-                <div class="p-3 ${changed ? 'bg-emerald-50/50' : 'bg-white'}">
-                  <div class="text-[11px] font-medium text-emerald-700 mb-1">当前线上版本（${esc(entry.updatedAt)}）</div>
-                  <div class="whitespace-pre-wrap text-slate-700 leading-relaxed">${esc(newVal)}</div>
-                </div>
-              </div>
-            </div>
-          `;
-        };
-
-        openModal(`
-          <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">版本对比：${esc(entry.title)}</h3>
-              <p class="text-xs text-slate-500">对比历史版本 v${ver.versionNo} 与当前版本的内容差异</p>
-            </div>
-            <button id="closeModalX" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
-          </div>
-          <div class="space-y-3">
-            ${diffRow('词条标题', oldSnap.title || '', curSnap.title || '')}
-            ${diffRow('一句话摘要', oldSnap.summary || '', curSnap.summary || '')}
-            ${diffRow('基础信息面板', oldInfoboxLines, curInfoboxLines)}
-            ${diffRow('正文内容', oldBody, curBody)}
-          </div>
-          <div class="flex items-center justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
-            <button id="closeDiffBtn" type="button" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">关闭</button>
-            ${isAdmin ? `<button id="diffRollbackBtn" type="button" class="px-4 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">回退到版本 v${ver.versionNo}</button>` : ''}
-          </div>
-        `);
-        document.getElementById('closeModalX').addEventListener('click', closeModal);
-        document.getElementById('closeDiffBtn').addEventListener('click', closeModal);
-        const rb = document.getElementById('diffRollbackBtn');
-        if (rb) {
-          rb.addEventListener('click', () => {
-            rollbackToVersion(ver.id);
-            closeModal();
-          });
+      /* ---------------- DATA LOADERS (全部以服务端为准) ---------------- */
+      async function refreshAuth() {
+        try {
+          appState.user = await apiFetch('/api/auth/me');
+        } catch {
+          appState.user = { authenticated: false, username: 'guest', displayName: '游客', role: 'GUEST' };
         }
       }
 
-      function getUserFavFolders(userId) {
-        const defaults = ['默认收藏夹', '重点复习', '常用参考'];
-        const custom = state.favorites
-          .filter((f) => f.userId === userId && f.folder)
-          .map((f) => f.folder);
-        return Array.from(new Set([...defaults, ...custom]));
+      async function loadPublishedList(preferredId) {
+        appState.publishedLoading = true;
+        appState.publishedError = '';
+        render();
+        try {
+          const list = await apiFetch('/api/articles/published');
+          appState.publishedList = Array.isArray(list) ? list : [];
+          appState.publishedLoading = false;
+          const targetId = preferredId ?? appState.activeArticleId ?? (appState.publishedList[0] && appState.publishedList[0].id) ?? null;
+          if (targetId != null) {
+            await loadPublishedDetail(targetId, false);
+          } else {
+            appState.activeArticleId = null;
+            appState.activeArticle = null;
+            render();
+          }
+        } catch (err) {
+          appState.publishedLoading = false;
+          appState.publishedError = err.message || '加载已发布词条失败';
+          render();
+        }
       }
 
-      function openFavoriteModal(entryId, isJustAdded = false) {
-        const user = getCurrentUser();
-        const entry = state.entries.find((e) => e.id === entryId);
-        const fav = state.favorites.find((f) => f.userId === user.id && f.entryId === entryId);
-        if (!entry || !fav) return;
-        const folders = getUserFavFolders(user.id);
-        const curFolder = fav.folder || '默认收藏夹';
-        openModal(`
-          <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">${isJustAdded ? '已加入「默认收藏夹」' : '编辑收藏分组与备注'}</h3>
-              <p class="text-xs text-slate-500">词条：${esc(entry.title)}（可当场修改分组或稍后在个人中心调整）</p>
-            </div>
-            <button id="closeModalX" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
-          </div>
-          <div class="space-y-3">
-            <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">选择收藏夹分组</label>
-              <select id="favFolderSelect" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-indigo-500">
-                ${folders.map((fn) => `<option value="${esc(fn)}" ${fn === curFolder ? 'selected' : ''}>${esc(fn)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">或新建分组名称（留空则使用上方所选分组）</label>
-              <input id="favNewFolderInput" type="text" placeholder="例如：期末重点、项目资料" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-700 mb-1">个人收藏备注</label>
-              <textarea id="favNoteInput" rows="2" placeholder="记一句复习要点或阅读心得..." class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500">${esc(fav.note || '')}</textarea>
-            </div>
-            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-              <button id="modalUnfavBtn" type="button" class="text-xs text-rose-600 hover:underline">取消收藏</button>
-              <div class="flex gap-2">
-                <button id="cancelFavModalBtn" type="button" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">${isJustAdded ? '保持默认' : '取消'}</button>
-                <button id="saveFavModalBtn" type="button" class="px-4 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">保存修改</button>
-              </div>
-            </div>
-          </div>
-        `);
-        document.getElementById('closeModalX').addEventListener('click', closeModal);
-        document.getElementById('cancelFavModalBtn').addEventListener('click', closeModal);
-        document.getElementById('modalUnfavBtn').addEventListener('click', () => {
-          state.favorites = state.favorites.filter((f) => !(f.userId === user.id && f.entryId === entryId));
-          closeModal();
-          showToast('已取消收藏');
+      async function loadPublishedDetail(id, shouldRender = true) {
+        appState.activeArticleId = Number(id);
+        appState.activeArticleLoading = true;
+        appState.activeArticleError = '';
+        if (shouldRender) render();
+        try {
+          appState.activeArticle = await apiFetch('/api/articles/' + encodeURIComponent(id));
+        } catch (err) {
+          appState.activeArticle = null;
+          appState.activeArticleError = err.status === 404
+            ? '该词条不存在或尚未通过审核发布。'
+            : (err.message || '读取词条详情失败');
+        } finally {
+          appState.activeArticleLoading = false;
           render();
-        });
-        document.getElementById('saveFavModalBtn').addEventListener('click', () => {
-          const customFolder = (document.getElementById('favNewFolderInput').value || '').trim();
-          const selectedFolder = document.getElementById('favFolderSelect').value || '默认收藏夹';
-          fav.folder = customFolder || selectedFolder;
-          fav.note = (document.getElementById('favNoteInput').value || '').trim();
-          closeModal();
-          showToast(`已更新收藏至「${fav.folder}」`, 'success');
-          render();
-        });
+        }
       }
 
+      async function loadMySubmissions() {
+        if (appState.user.role !== 'EDITOR') {
+          appState.mySubmissions = [];
+          return;
+        }
+        appState.myLoading = true;
+        appState.myError = '';
+        render();
+        try {
+          const list = await apiFetch('/api/articles/mine');
+          appState.mySubmissions = Array.isArray(list) ? list : [];
+        } catch (err) {
+          appState.myError = err.message || '加载本人提交记录失败';
+        } finally {
+          appState.myLoading = false;
+          render();
+        }
+      }
+
+      async function loadPendingQueue() {
+        if (appState.user.role !== 'REVIEWER') {
+          appState.pendingList = [];
+          return;
+        }
+        appState.pendingLoading = true;
+        appState.pendingError = '';
+        render();
+        try {
+          const list = await apiFetch('/api/articles/pending');
+          appState.pendingList = Array.isArray(list) ? list : [];
+        } catch (err) {
+          appState.pendingError = err.message || '加载待审列表失败';
+        } finally {
+          appState.pendingLoading = false;
+          render();
+        }
+      }
+
+      async function switchTab(tab) {
+        appState.activeTab = tab;
+        if (tab === 'browse') {
+          await loadPublishedList(appState.activeArticleId);
+        } else if (tab === 'editor') {
+          await loadMySubmissions();
+          render();
+        } else if (tab === 'governance') {
+          await loadPendingQueue();
+          render();
+        } else {
+          render();
+        }
+      }
+
+      /* ---------------- RENDERERS ---------------- */
       function renderHeader() {
-        const user = getCurrentUser();
-        const rMeta = ROLE_LABELS[user.role] || ROLE_LABELS.USER;
+        const user = appState.user;
+        const rMeta = ROLE_LABELS[user.role] || ROLE_LABELS.GUEST;
         const authArea = document.getElementById('headerAuthArea');
 
-        if (user.role === 'GUEST') {
+        if (!user.authenticated) {
           authArea.innerHTML = `
             <span class="hidden sm:inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${rMeta.badge}">游客</span>
-            <button id="headerLoginBtn" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition">登录</button>
-            <button id="headerRegisterBtn" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">注册</button>
+            <button id="headerLoginBtn" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">登录演示账号</button>
           `;
-          document.getElementById('headerLoginBtn').addEventListener('click', () => openAuthView('login'));
-          document.getElementById('headerRegisterBtn').addEventListener('click', () => openAuthView('register'));
+          document.getElementById('headerLoginBtn').addEventListener('click', () => {
+            appState.activeTab = 'auth';
+            render();
+          });
         } else {
           authArea.innerHTML = `
-            <button id="headerProfileBtn" type="button" class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 transition">
-              <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">${esc(user.nickname.slice(0, 1))}</span>
-              <span class="hidden sm:inline text-xs font-semibold text-slate-800">${esc(user.nickname)}</span>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
+              <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">${esc(user.displayName.slice(0, 1))}</span>
+              <span class="hidden sm:inline text-xs font-semibold text-slate-800">${esc(user.displayName)}</span>
               <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium ${rMeta.badge}">${esc(rMeta.name)}</span>
-            </button>
+            </div>
             <button id="headerLogoutBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-rose-600 border border-slate-200 rounded-lg hover:border-rose-200 hover:bg-rose-50 transition">
               <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
               <span class="hidden sm:inline">退出</span>
             </button>
           `;
-          document.getElementById('headerProfileBtn').addEventListener('click', () => {
-            state.activeTab = 'profile';
-            render();
-          });
-          document.getElementById('headerLogoutBtn').addEventListener('click', () => {
-            const oldName = user.nickname;
-            state.currentUserId = 'guest';
-            state.editingEntryId = null;
-            if (state.activeTab === 'profile') state.activeTab = 'browse';
-            showToast(`已退出「${oldName}」，当前为游客状态`);
-            render();
+          document.getElementById('headerLogoutBtn').addEventListener('click', async () => {
+            try {
+              appState.user = await apiFetch('/api/auth/logout', { method: 'POST' });
+              appState.mySubmissions = [];
+              appState.pendingList = [];
+              appState.editorDraft = { title: '', summary: '', body: '' };
+              showToast('已退出登录，当前为游客状态');
+              await switchTab('browse');
+            } catch (err) {
+              showToast(err.message || '退出失败', 'error');
+            }
           });
         }
 
         document.getElementById('currentUserTag').innerHTML = `
-          <span>当前身份：</span>
-          <span class="px-2 py-0.5 rounded-full font-medium ${rMeta.badge}">${user.role === 'GUEST' ? '游客（未登录）' : `${esc(user.nickname)}（${esc(rMeta.name)}）`}</span>
+          <span>当前身份（服务端会话）：</span>
+          <span class="px-2 py-0.5 rounded-full font-medium ${rMeta.badge}">${
+            !user.authenticated ? '游客（未登录）' : `${esc(user.displayName)} · ${esc(user.username)}（${esc(rMeta.name)}）`
+          }</span>
         `;
 
         document.querySelectorAll('.nav-tab').forEach((btn) => {
-          const isActive = btn.dataset.tab === state.activeTab;
+          const isActive = btn.dataset.tab === appState.activeTab;
           btn.className = `nav-tab px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition flex items-center gap-1.5 ${
             isActive ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`;
         });
 
-        const pendingGov =
-          state.entries.filter((e) => e.status === 'PENDING').length +
-          state.reports.filter((r) => r.status === 'PENDING').length +
-          state.editorApps.filter((a) => a.status === 'PENDING').length;
         const govBadge = document.getElementById('govBadge');
-        if (pendingGov > 0) {
-          govBadge.textContent = pendingGov;
+        if (user.role === 'REVIEWER' && appState.pendingList.length > 0) {
+          govBadge.textContent = appState.pendingList.length;
           govBadge.classList.remove('hidden');
         } else {
           govBadge.classList.add('hidden');
         }
-
-        const unread = state.notifications.filter((n) => n.userId === user.id && !n.read).length;
-        const noticeBadge = document.getElementById('noticeBadge');
-        if (unread > 0) {
-          noticeBadge.textContent = unread;
-          noticeBadge.classList.remove('hidden');
-        } else {
-          noticeBadge.classList.add('hidden');
-        }
       }
 
-      /* ---------------- DEDICATED AUTH PAGE ---------------- */
       function renderAuthPage() {
-        const mode = state.authViewMode || 'login';
-        const demoAccounts = ['user01', 'user02', 'editor01', 'editor02', 'reviewer01', 'admin'].map((acc) => state.users.find((u) => u.account === acc)).filter(Boolean);
-
         return `
           <div class="max-w-md mx-auto py-4">
             <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-7 space-y-5">
               <div class="text-center space-y-1">
                 <div class="w-11 h-11 rounded-xl bg-indigo-600 text-white font-bold text-lg flex items-center justify-center mx-auto mb-2">百</div>
-                <h1 class="text-xl font-bold text-slate-900">${mode === 'login' ? '登录智汇百科' : mode === 'register' ? '注册新账号' : '找回 / 重置密码'}</h1>
-                <p class="text-xs text-slate-500">${mode === 'login' ? '使用账号密码登录，享受收藏、评论与编辑权限' : mode === 'register' ? '创建普通用户账号，支持后续申请编辑者资格' : '通过注册账号与绑定邮箱重置登录密码'}</p>
+                <h1 class="text-xl font-bold text-slate-900">登录智汇百科</h1>
+                <p class="text-xs text-slate-500">服务端 Session 校验身份与权限；游客无需登录即可查阅已发布词条</p>
               </div>
 
-              <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium">
-                <button data-auth-mode="login" type="button" class="auth-mode-btn py-1.5 rounded-md transition ${mode === 'login' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">账号登录</button>
-                <button data-auth-mode="register" type="button" class="auth-mode-btn py-1.5 rounded-md transition ${mode === 'register' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">新用户注册</button>
-                <button data-auth-mode="reset" type="button" class="auth-mode-btn py-1.5 rounded-md transition ${mode === 'reset' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">找回密码</button>
+              <div class="space-y-3.5">
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">账号</label>
+                  <input id="loginAccount" type="text" placeholder="例如：editor01 或 reviewer01" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">密码</label>
+                  <input id="loginPassword" type="password" placeholder="演示账号默认密码 123456" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div id="authErrorBox" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+                <button id="submitLoginBtn" type="button" class="w-full py-2.5 text-sm font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">立即登录</button>
               </div>
 
-              ${mode === 'login' ? `
-                <div class="space-y-3.5">
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">账号</label>
-                    <input id="loginAccount" type="text" placeholder="请输入账号（如 user01）" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">密码</label>
-                    <input id="loginPassword" type="password" placeholder="请输入密码（演示默认 123456）" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div id="authErrorBox" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
-                  <button id="submitLoginBtn" type="button" class="w-full py-2.5 text-sm font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">立即登录</button>
+              <div class="pt-4 border-t border-slate-100 space-y-2">
+                <div class="text-xs font-medium text-slate-500">本地演示账号（点击自动填入，密码均为 123456）</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  ${DEMO_ACCOUNTS.map((u) => {
+                    const rm = ROLE_LABELS[u.role];
+                    return `
+                      <button data-fill-acc="${esc(u.username)}" type="button" class="fill-demo-btn text-left p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition">
+                        <div class="flex items-center justify-between gap-1">
+                          <span class="text-xs font-semibold text-slate-800">${esc(u.username)}</span>
+                          <span class="text-[10px] px-1.5 py-0.5 rounded-full font-medium ${rm.badge}">${esc(rm.name)}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5 truncate">${esc(u.displayName)}</div>
+                      </button>
+                    `;
+                  }).join('')}
                 </div>
-
-                <div class="pt-4 border-t border-slate-100 space-y-2">
-                  <div class="text-xs font-medium text-slate-500">演示测试账号（点击自动填入，密码均为 123456）</div>
-                  <div class="grid grid-cols-2 gap-2">
-                    ${demoAccounts.map((u) => {
-                      const rm = ROLE_LABELS[u.role];
-                      return `
-                        <button data-fill-acc="${esc(u.account)}" type="button" class="fill-demo-btn text-left p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition">
-                          <div class="flex items-center justify-between gap-1">
-                            <span class="text-xs font-semibold text-slate-800">${esc(u.account)}</span>
-                            <span class="text-[10px] px-1.5 py-0.5 rounded-full font-medium ${rm.badge}">${esc(rm.name)}</span>
-                          </div>
-                          <div class="text-[11px] text-slate-500 mt-0.5 truncate">${esc(u.nickname)}</div>
-                        </button>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              ` : mode === 'register' ? `
-                <div class="space-y-3">
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">登录账号 *</label>
-                    <input id="regAccount" type="text" placeholder="字母或数字组合，例如 student02" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">显示昵称 *</label>
-                    <input id="regNickname" type="text" placeholder="页面展示的用户名" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">绑定邮箱（用于找回密码）*</label>
-                    <input id="regEmail" type="email" placeholder="example@wiki.demo" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <label class="block text-xs font-medium text-slate-700 mb-1">设置密码 *</label>
-                      <input id="regPass1" type="password" placeholder="至少 6 位" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-medium text-slate-700 mb-1">确认密码 *</label>
-                      <input id="regPass2" type="password" placeholder="再次输入" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                    </div>
-                  </div>
-                  <div id="authErrorBox" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
-                  <button id="submitRegisterBtn" type="button" class="w-full py-2.5 text-sm font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">完成注册并登录</button>
-                </div>
-              ` : `
-                <div class="space-y-3">
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">登录账号 *</label>
-                    <input id="rstAccount" type="text" placeholder="输入需找回的账号，如 user01" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">绑定邮箱 *</label>
-                    <input id="rstEmail" type="email" placeholder="如 user01@wiki.demo" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">新密码 *</label>
-                    <input id="rstNewPass" type="password" placeholder="设置新密码（至少 6 位）" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div id="authErrorBox" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
-                  <button id="submitResetBtn" type="button" class="w-full py-2.5 text-sm font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">验证并重置密码</button>
-                </div>
-              `}
+              </div>
 
               <div class="text-center pt-1">
                 <button id="backToBrowseFromAuth" type="button" class="text-xs text-slate-500 hover:text-indigo-600">暂不登录，以游客身份继续浏览</button>
@@ -1306,342 +449,65 @@
         `;
       }
 
-      /* ---------------- TAB 1: BROWSE & SEARCH (含错字/倒装/拼音纠错) ---------------- */
-      const PINYIN_HINTS = {
-        e1: ['rengongzhineng', 'rgzn', '人工只能', '人工智障'],
-        e2: ['jiqixuexi', 'jqxx', '机其学习', '机器学系'],
-        e3: ['shenduxuexi', 'sdxx', '深渡学习'],
-        e12: ['jisuanjiwangluo', 'jsjwl', '计算计网络'],
-        e13: ['caozuoxitong', 'czxt', '操作西统'],
-        e14: ['guanxixingshujuku', 'shujuku', 'sjk', '关系性数据库'],
-        e4: ['guanghezuoyong', 'ghzy', '光和作用', '光合作拥'],
-        e15: ['shuangluoxuan', 'dna', '双螺轩'],
-        e5: ['wanyouyinli', 'wyyl', '万有银力', '引力定律'],
-        e6: ['taiyangxi', 'tyx', '大阳系', '阳太系'],
-        e16: ['dianciganying', 'dcgy', '电词感应'],
-        e7: ['sichouzhilu', 'sczl', '丝抽之路', '丝绸之录'],
-        e17: ['huoziyinshuashu', 'hzyss', '活子印刷术'],
-        e18: ['wenyifuxing', 'wyfx', '文意复兴'],
-        e19: ['tonghuopengzhang', 'thpz', '通货膨涨', '通货彭胀']
-      };
-
-      function editDistance(a, b) {
-        const m = a.length, n = b.length;
-        if (!m) return n;
-        if (!n) return m;
-        const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-        for (let i = 0; i <= m; i++) dp[i][0] = i;
-        for (let j = 0; j <= n; j++) dp[0][j] = j;
-        for (let i = 1; i <= m; i++) {
-          for (let j = 1; j <= n; j++) {
-            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-          }
-        }
-        return dp[m][n];
-      }
-
-      function charOverlapScore(q, target) {
-        const qChars = Array.from(new Set(q.split('')));
-        if (qChars.length < 2) return 0;
-        let hit = 0;
-        qChars.forEach((ch) => { if (target.includes(ch)) hit++; });
-        return hit / Math.max(qChars.length, target.length);
-      }
-
-      function findFuzzyMatches(rawQuery) {
-        const q = (rawQuery || '').trim().toLowerCase();
-        if (!q || q.length < 2) return [];
-        const scored = [];
-        state.entries.filter((e) => e.status === 'PUBLISHED').forEach((e) => {
-          const candidates = [
-            e.title.toLowerCase(),
-            ...(e.aliases || []).map((a) => a.toLowerCase()),
-            ...(PINYIN_HINTS[e.id] || []).map((p) => p.toLowerCase())
-          ];
-          let bestScore = 0;
-          for (const cand of candidates) {
-            if (!cand) continue;
-            if (cand === q || cand.includes(q) || q.includes(cand)) {
-              bestScore = Math.max(bestScore, 0.95);
-              continue;
-            }
-            const dist = editDistance(q, cand);
-            const maxLen = Math.max(q.length, cand.length);
-            const maxAllowed = maxLen <= 3 ? 1 : 2;
-            if (dist <= maxAllowed) {
-              bestScore = Math.max(bestScore, 1 - dist / (maxLen + 0.5));
-            }
-            const overlap = charOverlapScore(q, cand);
-            if (overlap >= 0.5) {
-              bestScore = Math.max(bestScore, overlap * 0.85);
-            }
-          }
-          if (bestScore >= 0.45) {
-            scored.push({ entry: e, score: bestScore });
-          }
-        });
-        return scored.sort((a, b) => b.score - a.score).slice(0, 4).map((x) => x.entry);
-      }
-
-      function getFilteredEntries(overrideQuery) {
-        const q = (overrideQuery !== undefined ? overrideQuery : state.searchQuery || '').trim().toLowerCase();
-        return state.entries.filter((e) => {
-          if (e.status !== 'PUBLISHED') return false;
-          if (state.selectedCategoryId !== 'ALL') {
-            const cat = state.categories.find((c) => c.id === e.categoryId);
-            const matchDirect = e.categoryId === state.selectedCategoryId;
-            const matchParent = cat && cat.parentId === state.selectedCategoryId;
-            if (!matchDirect && !matchParent) return false;
-          }
-          if (!q) return true;
-          const inTitle = e.title.toLowerCase().includes(q);
-          const inAlias = (e.aliases || []).some((a) => a.toLowerCase().includes(q));
-          const inSummary = (e.summary || '').toLowerCase().includes(q);
-          return inTitle || inAlias || inSummary;
-        });
-      }
-
-
-
       function renderBrowseView() {
-        const exactFiltered = getFilteredEntries();
-        const fuzzyCandidates = (state.searchQuery && exactFiltered.length === 0) ? findFuzzyMatches(state.searchQuery) : [];
-        const isAutoCorrected = Boolean(state.searchQuery && exactFiltered.length === 0 && !state.forceOriginalSearch && fuzzyCandidates.length > 0);
-        const filtered = isAutoCorrected ? fuzzyCandidates : exactFiltered;
-        const activeEntry = state.entries.find((e) => e.id === state.activeEntryId);
-        const user = getCurrentUser();
-
-        const topCats = state.categories.filter((c) => !c.parentId);
-        let catHtml = `
-          <button data-cat="ALL" type="button" class="cat-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center justify-between transition ${
-            state.selectedCategoryId === 'ALL' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
-          }">
-            <span>全部已发布词条</span>
-            <span class="text-xs text-slate-400">${state.entries.filter((e) => e.status === 'PUBLISHED').length}</span>
-          </button>
-        `;
-        topCats.forEach((tc) => {
-          const children = state.categories.filter((c) => c.parentId === tc.id);
-          const count = state.entries.filter(
-            (e) => e.status === 'PUBLISHED' && (e.categoryId === tc.id || children.some((ch) => ch.id === e.categoryId))
-          ).length;
-          catHtml += `
-            <button data-cat="${esc(tc.id)}" type="button" class="cat-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center justify-between transition ${
-              state.selectedCategoryId === tc.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
-            }">
-              <span>${esc(tc.name)}</span>
-              <span class="text-xs text-slate-400">${count}</span>
-            </button>
-          `;
-          children.forEach((ch) => {
-            const cCount = state.entries.filter((e) => e.status === 'PUBLISHED' && e.categoryId === ch.id).length;
-            catHtml += `
-              <button data-cat="${esc(ch.id)}" type="button" class="cat-btn w-full text-left pl-7 pr-3 py-1.5 rounded-lg text-xs font-medium flex items-center justify-between transition ${
-                state.selectedCategoryId === ch.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
-              }">
-                <span>└ ${esc(ch.name)}</span>
-                <span class="text-slate-400">${cCount}</span>
-              </button>
-            `;
-          });
-        });
-
         let listHtml = '';
-        if (filtered.length === 0) {
-          listHtml = `
-            <div class="bg-white border border-slate-200 rounded-xl p-6 text-center">
-              <div class="text-sm font-semibold text-slate-800 mb-1">未找到匹配的词条</div>
-              <p class="text-xs text-slate-500 mb-4">试试切换分类，或点击下方热门词条探索。</p>
-              <div class="flex flex-wrap justify-center gap-2">
-                <button data-open-entry="e1" type="button" class="open-entry-btn px-3 py-1.5 text-xs bg-indigo-50 text-indigo-700 rounded-full hover:bg-indigo-100">人工智能</button>
-                <button data-open-entry="e4" type="button" class="open-entry-btn px-3 py-1.5 text-xs bg-indigo-50 text-indigo-700 rounded-full hover:bg-indigo-100">光合作用</button>
-                <button data-open-entry="e6" type="button" class="open-entry-btn px-3 py-1.5 text-xs bg-indigo-50 text-indigo-700 rounded-full hover:bg-indigo-100">太阳系</button>
-                <button id="clearSearchFilterBtn" type="button" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-full hover:bg-slate-200">清除筛选</button>
-              </div>
-            </div>
-          `;
+        if (appState.publishedLoading) {
+          listHtml = '<div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">正在加载已发布词条…</div>';
+        } else if (appState.publishedError) {
+          listHtml = `<div class="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-700">${esc(appState.publishedError)}</div>`;
+        } else if (appState.publishedList.length === 0) {
+          listHtml = '<div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">暂无已发布词条。</div>';
         } else {
-          listHtml = `<div class="space-y-2">` + filtered.map((e) => {
-            const selected = activeEntry && activeEntry.id === e.id;
-            const favCnt = state.favorites.filter((f) => f.entryId === e.id).length;
-            const cmtCnt = state.comments.filter((c) => c.entryId === e.id).length;
+          listHtml = '<div class="space-y-2">' + appState.publishedList.map((a) => {
+            const selected = appState.activeArticleId === a.id;
             return `
-              <button data-open-entry="${esc(e.id)}" type="button" class="open-entry-btn w-full text-left p-3.5 rounded-xl border transition ${
+              <button data-open-pub="${a.id}" type="button" class="open-pub-btn w-full text-left p-3.5 rounded-xl border transition ${
                 selected ? 'bg-indigo-50/70 border-indigo-300 shadow-sm' : 'bg-white border-slate-200 hover:border-indigo-200 hover:bg-slate-50/60'
               }">
                 <div class="flex items-center justify-between gap-2 mb-1">
-                  <span class="font-semibold text-sm text-slate-900">${esc(e.title)}</span>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">${esc(getCategoryName(e.categoryId))}</span>
+                  <span class="font-semibold text-sm text-slate-900">${esc(a.title)}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">已发布</span>
                 </div>
-                <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed mb-2">${esc(e.summary)}</p>
-                <div class="flex items-center gap-3 text-[11px] text-slate-400">
-                  <span>${esc(e.revisionTag || '修订版 1.0')}</span>
-                  <span>收藏 ${favCnt}</span>
-                  <span>评论 ${cmtCnt}</span>
-                </div>
+                <p class="text-xs text-slate-600 leading-relaxed">${esc(a.summary)}</p>
               </button>
             `;
-          }).join('') + `</div>`;
+          }).join('') + '</div>';
         }
 
         let detailHtml = '';
-        if (!activeEntry) {
-          detailHtml = `<div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">请从左侧选择一个词条查看详情。</div>`;
-        } else if (activeEntry.status === 'MERGED') {
-          const target = state.entries.find((x) => x.id === activeEntry.redirectEntryId);
+        if (appState.activeArticleLoading) {
+          detailHtml = '<div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">正在读取词条正文…</div>';
+        } else if (appState.activeArticleError) {
           detailHtml = `
-            <div class="bg-white border border-teal-200 rounded-xl p-6">
-              <div class="flex items-start gap-3 bg-teal-50 border border-teal-200 rounded-lg p-4 mb-4">
-                <i data-lucide="git-merge" class="w-5 h-5 text-teal-700 shrink-0 mt-0.5"></i>
-                <div>
-                  <div class="font-semibold text-sm text-teal-900">词条合并重定向提示</div>
-                  <p class="text-xs text-teal-800 mt-1">原词条「${esc(activeEntry.title)}」已归并至正式词条「${esc(target ? target.title : '目标词条')}」，历史链接与收藏仍可正常引导。</p>
-                </div>
+            <div class="bg-white border border-rose-200 rounded-xl p-8 text-center space-y-3">
+              <div class="w-11 h-11 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                <i data-lucide="alert-circle" class="w-5 h-5"></i>
               </div>
-              ${target ? `<button data-open-entry="${esc(target.id)}" type="button" class="open-entry-btn px-4 py-2 text-sm font-medium bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition">立即跳转至「${esc(target.title)}」</button>` : ''}
+              <h2 class="text-base font-bold text-slate-900">无法查看该词条</h2>
+              <p class="text-xs text-slate-500">${esc(appState.activeArticleError)}</p>
             </div>
           `;
-        } else if (activeEntry.status === 'OFFLINE') {
-          detailHtml = `
-            <div class="bg-white border border-rose-200 rounded-xl p-8 text-center">
-              <div class="w-11 h-11 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-3">
-                <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-              </div>
-              <h2 class="text-base font-bold text-slate-900 mb-1">该词条已被移除或暂不可查看</h2>
-              <p class="text-xs text-slate-500 mb-5">词条「${esc(activeEntry.title)}」处于下架状态，系统已转为失效引导页面。</p>
-              <div class="flex justify-center gap-2">
-                <button data-open-entry="e1" type="button" class="open-entry-btn px-4 py-2 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">返回热门词条：人工智能</button>
-                <button data-open-entry="e6" type="button" class="open-entry-btn px-4 py-2 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">浏览推荐词条：太阳系</button>
-              </div>
-            </div>
-          `;
+        } else if (!appState.activeArticle) {
+          detailHtml = '<div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">请从左侧列表或顶部搜索框选择已发布词条查看正文。</div>';
         } else {
-          const favRec = state.favorites.find((f) => f.userId === user.id && f.entryId === activeEntry.id);
-          const isFav = Boolean(favRec);
-          const entryComments = state.comments.filter((c) => c.entryId === activeEntry.id);
-          const entryVersions = state.versions.filter((v) => v.entryId === activeEntry.id).sort((a, b) => b.versionNo - a.versionNo);
-          const stMeta = STATUS_LABELS[activeEntry.status] || STATUS_LABELS.PUBLISHED;
-
-          const infoboxRows = Object.entries(activeEntry.infobox || {})
-            .map(([k, v]) => `
-              <div class="flex justify-between gap-2 py-1.5 border-b border-slate-100 last:border-b-0 text-xs">
-                <span class="text-slate-500 shrink-0">${esc(k)}</span>
-                <span class="font-medium text-slate-800 text-right">${esc(v)}</span>
-              </div>
-            `).join('');
-
-          const tocHtml = (activeEntry.sections || [])
-            .map((sec, idx) => `<a href="#sec-${idx}" class="block text-xs text-slate-600 hover:text-indigo-600 py-1 truncate">${idx + 1}. ${esc(sec.heading)}</a>`)
-            .join('');
-
-          const sectionsHtml = (activeEntry.sections || [])
-            .map((sec, idx) => `
-              <div id="sec-${idx}" class="pt-4 border-t border-slate-100 scroll-mt-24">
-                <h3 class="text-base font-bold text-slate-900 mb-2">${idx + 1}. ${esc(sec.heading)}</h3>
-                <p class="text-sm text-slate-700 leading-7">${renderWikiText(sec.body)}</p>
-              </div>
-            `).join('');
-
-          const commentsHtml = entryComments.length === 0
-            ? `<p class="text-xs text-slate-400 py-3">暂无评论，欢迎发表第一条讨论。</p>`
-            : entryComments.map((cm) => {
-                const author = getUserById(cm.userId);
-                const ar = ROLE_LABELS[author.role] || ROLE_LABELS.USER;
-                const liked = (cm.likes || []).includes(user.id);
-                const isMine = cm.userId === user.id;
-                return `
-                  <div class="py-3 border-b border-slate-100 last:border-b-0">
-                    <div class="flex items-center justify-between gap-2 mb-1">
-                      <div class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-slate-800">${esc(author.nickname)}</span>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded-full ${ar.badge}">${esc(ar.name)}</span>
-                        <span class="text-[11px] text-slate-400">${esc(cm.createdAt)}</span>
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <button data-like-comment="${esc(cm.id)}" type="button" class="like-comment-btn inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-md border transition ${
-                          liked ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-500 hover:text-indigo-600'
-                        }">
-                          <i data-lucide="thumbs-up" class="w-3 h-3"></i>
-                          <span>${(cm.likes || []).length}</span>
-                        </button>
-                        ${isMine ? `<button data-del-comment="${esc(cm.id)}" type="button" class="del-comment-btn text-xs text-rose-500 hover:text-rose-700">删除</button>` : ''}
-                      </div>
-                    </div>
-                    <p class="text-sm text-slate-700">${esc(cm.content)}</p>
-                  </div>
-                `;
-              }).join('');
-
+          const art = appState.activeArticle;
           detailHtml = `
             <article class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
               <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
-                  <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1.5">
-                    <span>${esc(getCategoryName(activeEntry.categoryId))}</span>
-                    <span>·</span>
-                    <span>${esc(activeEntry.revisionTag || '修订版 1.0')}</span>
-                    <span>·</span>
-                    <span>作者：${esc(getUserById(activeEntry.lastEditorId || activeEntry.authorId).nickname)}</span>
-                    <span class="px-2 py-0.5 rounded-full border text-[11px] font-medium ${stMeta.cls}">${stMeta.text}</span>
+                  <div class="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                    <span>词条编号 #${esc(art.id)}</span>
+                    <span class="px-2 py-0.5 rounded-full border text-[11px] font-medium bg-emerald-50 text-emerald-700 border-emerald-200">已发布</span>
                   </div>
-                  <h1 class="text-2xl font-bold text-slate-900">${esc(activeEntry.title)}</h1>
-                  ${(activeEntry.aliases && activeEntry.aliases.length) ? `<div class="text-xs text-slate-500 mt-1">常用别称：${esc(activeEntry.aliases.join(' / '))}</div>` : ''}
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button id="toggleFavBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition ${
-                    isFav ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }">
-                    <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
-                    <span>${isFav ? `已收藏 · ${esc(favRec.folder || '默认收藏夹')}` : '收藏'}</span>
-                  </button>
-                  <button id="openVersionModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">
-                    <i data-lucide="history" class="w-3.5 h-3.5"></i>
-                    <span>历史版本 (${entryVersions.length})</span>
-                  </button>
-                  <button id="editThisEntryBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">
-                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                    <span>编辑</span>
-                  </button>
-                  <button id="openReportModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50">
-                    <i data-lucide="flag" class="w-3.5 h-3.5"></i>
-                    <span>纠错/举报</span>
-                  </button>
+                  <h1 class="text-2xl font-bold text-slate-900">${esc(art.title)}</h1>
                 </div>
               </div>
-
-              <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <div class="lg:col-span-2 space-y-4">
-                  <div class="bg-slate-50 border-l-4 border-indigo-500 px-4 py-3 rounded-r-lg text-sm text-slate-700 leading-relaxed">
-                    ${esc(activeEntry.summary)}
-                  </div>
-                  ${sectionsHtml}
-                </div>
-                <aside class="space-y-4">
-                  <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                    <div class="text-xs font-bold text-slate-900 uppercase tracking-wide mb-2">基础信息面板</div>
-                    ${infoboxRows || '<div class="text-xs text-slate-400">暂无扩展属性</div>'}
-                  </div>
-                  ${tocHtml ? `
-                    <div class="bg-white border border-slate-200 rounded-xl p-4">
-                      <div class="text-xs font-bold text-slate-900 mb-2">目录导航</div>
-                      ${tocHtml}
-                    </div>
-                  ` : ''}
-                </aside>
+              <div class="bg-slate-50 border-l-4 border-indigo-500 px-4 py-3 rounded-r-lg text-sm text-slate-700 leading-relaxed">
+                ${esc(art.summary)}
               </div>
-
-              <!-- Comments Section -->
-              <div class="pt-5 border-t border-slate-200">
-                <div class="flex items-center justify-between mb-3">
-                  <h3 class="text-sm font-bold text-slate-900">词条讨论区（${entryComments.length}）</h3>
-                  ${user.role === 'GUEST' ? `<button id="commentLoginPromptBtn" type="button" class="text-xs text-indigo-600 hover:underline">登录后参与讨论</button>` : ''}
-                </div>
-                <div class="flex gap-2 mb-3">
-                  <input id="newCommentInput" type="text" placeholder="${user.role === 'GUEST' ? '请先登录后发表评论...' : '写下你的补充说明或讨论内容...'}" class="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" ${user.role === 'GUEST' ? 'disabled' : ''} />
-                  <button id="submitCommentBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition" ${user.role === 'GUEST' ? 'disabled' : ''}>发表</button>
-                </div>
-                <div>${commentsHtml}</div>
+              <div class="pt-2">
+                <h2 class="text-sm font-bold text-slate-900 mb-2">词条正文</h2>
+                <div class="text-sm text-slate-700 leading-7 whitespace-pre-wrap">${esc(art.body)}</div>
               </div>
             </article>
           `;
@@ -1649,622 +515,191 @@
 
         return `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div class="lg:col-span-4 space-y-4">
-              <div class="bg-white border border-slate-200 rounded-xl p-3.5">
-                <div class="flex items-center justify-between mb-2 px-1">
-                  <span class="text-xs font-bold text-slate-900">分类目录树</span>
-                  <span class="text-[11px] text-slate-400">多级导航</span>
-                </div>
-                <div class="space-y-0.5">${catHtml}</div>
-                <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-1.5">
-                  <button data-open-entry="e8" type="button" class="open-entry-btn text-[11px] px-2.5 py-1 rounded-md bg-teal-50 text-teal-700 hover:bg-teal-100">示例：已合并重定向</button>
-                  <button data-open-entry="e9" type="button" class="open-entry-btn text-[11px] px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100">示例：已下架引导</button>
-                </div>
+            <div class="lg:col-span-4 space-y-3">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-bold text-slate-700">已发布词条（${appState.publishedList.length}）</span>
+                <button id="refreshPublishedBtn" type="button" class="text-xs text-indigo-600 hover:underline">刷新</button>
               </div>
-              <div>
-                <div class="flex items-center justify-between mb-2 px-1">
-                  <span class="text-xs font-bold text-slate-700">${state.searchQuery ? `搜索“${esc(state.searchQuery)}”的结果（${filtered.length}）` : `词条列表（${filtered.length}）`}</span>
-                  ${state.searchQuery ? `<button id="clearSearchTopBtn" type="button" class="text-xs text-indigo-600 hover:underline">清除</button>` : ''}
-                </div>
-                ${isAutoCorrected ? `
-                  <div class="mb-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                    <div>未找到「<span class="font-semibold">${esc(state.searchQuery)}</span>」，您是不是要找：<button data-use-correction="${esc(fuzzyCandidates[0].title)}" type="button" class="use-correction-btn font-bold text-indigo-700 underline underline-offset-2">${esc(fuzzyCandidates[0].title)}</button>？</div>
-                    <div class="text-[11px] text-amber-800/80 flex items-center justify-between gap-2">
-                      <span>当前已自动展示纠错推荐结果</span>
-                      <button id="forceOriginalSearchBtn" type="button" class="text-slate-600 hover:text-slate-900 underline">仍搜原词</button>
-                    </div>
-                  </div>
-                ` : (state.searchQuery && exactFiltered.length === 0 && state.forceOriginalSearch && fuzzyCandidates.length > 0) ? `
-                  <div class="mb-2.5 p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700">
-                    您是不是要找：<button data-use-correction="${esc(fuzzyCandidates[0].title)}" type="button" class="use-correction-btn font-bold text-indigo-700 underline underline-offset-2">${esc(fuzzyCandidates[0].title)}</button>？
-                  </div>
-                ` : ''}
-                ${listHtml}
-              </div>
+              ${listHtml}
+              <p class="text-[11px] text-slate-400 px-1">提示：顶部搜索框支持关键词检索（如输入「蒸腾」），所有结果均实时来自服务端 MySQL。</p>
             </div>
             <div class="lg:col-span-8">${detailHtml}</div>
           </div>
         `;
       }
 
-      /* ---------------- TAB 2: ENTRY EDITOR ---------------- */
       function renderEditorView() {
-        const user = getCurrentUser();
-        if (!canEdit(user)) {
+        const user = appState.user;
+        if (user.role !== 'EDITOR') {
           return `
             <div class="max-w-xl mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
               <div class="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
                 <i data-lucide="lock" class="w-5 h-5"></i>
               </div>
-              <h2 class="text-lg font-bold text-slate-900 mb-2">需要编辑者及以上权限</h2>
-              <p class="text-sm text-slate-600 mb-5">当前身份为「${esc(user.nickname)}（${esc(ROLE_LABELS[user.role].name)}）」。${user.role === 'GUEST' ? '请先登录编辑者账号，或注册普通账号后申请编辑者资格。' : '你可以在个人中心提交编辑者资格申请，或退出后使用编辑者账号登录。'}</p>
-              <div class="flex justify-center gap-2">
-                ${user.role === 'GUEST'
-                  ? `<button id="goToLoginFromEditorBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">前往登录</button>`
-                  : `<button id="goToProfileAppBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">去申请编辑者资格</button>`}
-              </div>
+              <h2 class="text-lg font-bold text-slate-900 mb-2">需要编辑者权限</h2>
+              <p class="text-sm text-slate-600 mb-5">当前身份为「${esc(user.displayName)}（${esc(ROLE_LABELS[user.role].name)}）」。${
+                user.role === 'GUEST'
+                  ? '请先使用编辑者演示账号（editor01 / editor02）登录后再提交词条。'
+                  : '当前登录的是审核员账号，仅负责审核；如需提交词条，请退出后登录编辑者账号（如 editor01）。'
+              }</p>
+              <button id="goToLoginFromEditorBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">前往登录 / 切换账号</button>
             </div>
           `;
         }
 
-        const editing = state.editingEntryId ? state.entries.find((e) => e.id === state.editingEntryId) : null;
-        const isEditingPublished = editing && editing.status === 'PUBLISHED';
-        const infoboxStr = editing
-          ? Object.entries(editing.infobox || {}).map(([k, v]) => `${k}: ${v}`).join('\n')
-          : '英文名: \n所属领域: ';
-        const bodyStr = editing && editing.sections && editing.sections[0]
-          ? editing.sections.map((s) => `${s.heading}\n${s.body}`).join('\n\n')
-          : '概述\n在此填写词条正文，支持使用 [[人工智能]] 语法生成内部关联链接。';
-
-        const publishedList = state.entries.filter((e) => e.status === 'PUBLISHED');
-        const draftAndReviewList = state.entries.filter((e) => (e.lastEditorId || e.authorId) === user.id && ['PUBLISHED', 'DRAFT', 'PENDING', 'REJECTED'].includes(e.status));
+        const draft = appState.editorDraft;
+        let mineHtml = '';
+        if (appState.myLoading) {
+          mineHtml = '<p class="text-xs text-slate-400 py-3">正在加载本人提交记录…</p>';
+        } else if (appState.myError) {
+          mineHtml = `<div class="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg p-3">${esc(appState.myError)}</div>`;
+        } else if (appState.mySubmissions.length === 0) {
+          mineHtml = '<p class="text-xs text-slate-400 py-4 text-center">暂无提交记录，请在左侧创建并提交第一条词条。</p>';
+        } else {
+          mineHtml = appState.mySubmissions.map((item) => {
+            const st = STATUS_LABELS[item.status] || STATUS_LABELS.PENDING;
+            return `
+              <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-sm text-slate-900 truncate">${esc(item.title)}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full border shrink-0 ${st.cls}">${st.text}</span>
+                </div>
+                <p class="text-xs text-slate-600 line-clamp-2">${esc(item.summary)}</p>
+                <div class="text-[11px] text-slate-400">
+                  提交于 ${esc(formatTime(item.createdAt))}
+                  ${item.reviewedAt ? ` · 审核：${esc(item.reviewerName || item.reviewerUsername)}（${esc(formatTime(item.reviewedAt))}）` : ''}
+                </div>
+                ${item.status === 'REJECTED' && item.rejectReason ? `
+                  <div class="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-md px-2.5 py-2">
+                    <strong>驳回原因：</strong>${esc(item.rejectReason)}
+                  </div>
+                ` : ''}
+                <div class="flex flex-wrap items-center gap-3 pt-1">
+                  <button data-preview-mine="${item.id}" type="button" class="preview-mine-btn text-xs text-indigo-600 hover:underline">查看提交内容</button>
+                  ${item.status === 'PUBLISHED' ? `<button data-goto-pub="${item.id}" type="button" class="goto-pub-btn text-xs text-emerald-700 hover:underline">查看公开词条</button>` : ''}
+                  ${item.status === 'REJECTED' ? `<button data-resubmit-mine="${item.id}" type="button" class="resubmit-mine-btn text-xs text-amber-700 hover:underline">填入左侧修改重提</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
 
         return `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div class="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">
-                    ${editing ? `编辑词条：${esc(editing.title)}` : '创建新词条'}
-                    ${isEditingPublished ? '<span class="ml-2 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">已发布词条</span>' : ''}
-                  </h2>
-                  <p class="text-xs text-slate-500">支持新建草稿、提交新词条审核，或对已发布词条发起更新</p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <select id="pickPublishedToEdit" class="text-xs px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-700">
-                    <option value="">选择已发布词条进行编辑...</option>
-                    ${publishedList.map((e) => `<option value="${esc(e.id)}" ${editing && editing.id === e.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}
-                  </select>
-                  ${editing ? `<button id="resetEditorNewBtn" type="button" class="text-xs text-indigo-600 hover:underline shrink-0">改为新建</button>` : ''}
-                </div>
+            <div class="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+              <div class="border-b border-slate-100 pb-3">
+                <h2 class="text-base font-bold text-slate-900">提交新词条</h2>
+                <p class="text-xs text-slate-500">提交后将以「待审核（PENDING）」状态写入数据库，审核通过后才会对外公开</p>
               </div>
 
-              ${editing && editing.status === 'REJECTED' && editing.rejectReason ? `
-                <div class="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-3.5 py-2.5">
-                  <strong>驳回理由：</strong>${esc(editing.rejectReason)}
-                </div>
-              ` : ''}
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">词条标题 *</label>
-                  <input id="edTitle" type="text" value="${esc(editing ? editing.title : '')}" placeholder="例如：计算机网络" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">常用别称（逗号分隔）</label>
-                  <input id="edAliases" type="text" value="${esc(editing ? (editing.aliases || []).join(', ') : '')}" placeholder="例如：网路, Computer Network" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">所属分类 *</label>
-                  <select id="edCategory" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-indigo-500">
-                    ${state.categories.map((c) => `<option value="${esc(c.id)}" ${editing && editing.categoryId === c.id ? 'selected' : ''}>${esc(getCategoryName(c.id))}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">修订标记</label>
-                  <input id="edRevTag" type="text" value="${esc(editing ? (editing.revisionTag || '修订版 1.0') : '修订版 1.0')}" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">词条标题 *</label>
+                <input id="edTitle" type="text" maxlength="180" value="${esc(draft.title)}" placeholder="例如：光合作用" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
               </div>
 
               <div>
                 <label class="block text-xs font-medium text-slate-700 mb-1">一句话摘要 *</label>
-                <input id="edSummary" type="text" value="${esc(editing ? editing.summary : '')}" placeholder="首屏速查用的核心定义" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+                <input id="edSummary" type="text" maxlength="500" value="${esc(draft.summary)}" placeholder="简要说明词条的核心定义（不超过 500 字）" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
               </div>
 
               <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">基础信息面板（每行“属性名: 属性值”）</label>
-                <textarea id="edInfobox" rows="3" class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500">${esc(infoboxStr)}</textarea>
+                <label class="block text-xs font-medium text-slate-700 mb-1">正文内容 *</label>
+                <textarea id="edBody" rows="8" maxlength="20000" placeholder="填写词条的完整解释与背景说明..." class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500">${esc(draft.body)}</textarea>
               </div>
 
-              <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">正文内容（支持 [[词条名]] 内部链接，空行分段）</label>
-                <textarea id="edBody" rows="5" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500">${esc(bodyStr)}</textarea>
-              </div>
-
-              <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">本次修改说明</label>
-                <input id="edChangeLog" type="text" value="${esc(editing && editing.pendingChangeLog ? editing.pendingChangeLog : '')}" placeholder="例如：补充核心概念说明与参考资料" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-              </div>
-
-              <div class="flex flex-wrap items-center gap-3 pt-2">
-                <button id="saveDraftBtn" type="button" class="px-4 py-2 text-sm font-medium bg-slate-100 text-slate-800 rounded-lg hover:bg-slate-200 transition">保存为草稿</button>
-                <button id="submitReviewBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">提交审核</button>
-                <button id="submitUpdateBtn" type="button" class="px-4 py-2 text-sm font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-40 transition" ${!isEditingPublished ? 'disabled title="请先选择一条已发布词条后再使用更新"' : ''}>更新已发布词条（提交审核）</button>
+              <div class="flex items-center gap-3 pt-1">
+                <button id="submitArticleBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition" ${appState.submitting ? 'disabled' : ''}>
+                  ${appState.submitting ? '正在提交…' : '提交审核'}
+                </button>
+                <button id="clearEditorBtn" type="button" class="px-3 py-2 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition">清空重填</button>
               </div>
             </div>
 
-            <!-- Right: Drafts, Pending & Rejected (Deletable) -->
-            <div class="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
               <div class="flex items-center justify-between gap-2">
-                <div class="text-sm font-bold text-slate-900">${esc(user.nickname)}的稿件（${draftAndReviewList.length}）</div>
-                <span class="text-[11px] text-slate-400">草稿/驳回可删</span>
+                <div class="text-sm font-bold text-slate-900">${esc(user.displayName)}的提交记录（${appState.mySubmissions.length}）</div>
+                <button id="refreshMineBtn" type="button" class="text-xs text-indigo-600 hover:underline">刷新状态</button>
               </div>
-              <div class="space-y-2 max-h-[540px] overflow-y-auto custom-scroll">
-                ${draftAndReviewList.length === 0 ? '<p class="text-xs text-slate-400 py-3">当前账号暂无已发布或草稿词条。</p>' : draftAndReviewList.map((e) => {
-                  const st = STATUS_LABELS[e.status] || STATUS_LABELS.DRAFT;
-                  const canDelete = e.status === 'REJECTED' || e.status === 'DRAFT';
-                  return `
-                    <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
-                      <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="font-medium text-sm text-slate-900 truncate">${esc(e.title)}</span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full border shrink-0 ${st.cls}">${st.text}</span>
-                      </div>
-                      <div class="text-[11px] text-slate-400 mb-2">更新于 ${esc(e.updatedAt)}</div>
-                      <div class="flex items-center gap-3">
-                        <button data-load-edit="${esc(e.id)}" type="button" class="load-edit-btn text-xs text-indigo-600 hover:underline">加载编辑</button>
-                        <button data-open-entry="${esc(e.id)}" type="button" class="open-entry-btn text-xs text-slate-600 hover:underline">预览</button>
-                        ${canDelete ? `<button data-del-draft="${esc(e.id)}" type="button" class="del-draft-btn text-xs text-rose-600 hover:underline ml-auto">删除</button>` : ''}
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
+              <div class="space-y-2.5 max-h-[600px] overflow-y-auto custom-scroll">
+                ${mineHtml}
               </div>
             </div>
           </div>
         `;
       }
 
-      /* ---------------- TAB 3: CATEGORY & VERSION MAINTENANCE ---------------- */
-      function renderMaintainView() {
-        const user = getCurrentUser();
-        const isAdmin = user.role === 'ADMIN';
-        const published = state.entries.filter((e) => e.status === 'PUBLISHED');
-        const allVersions = [...state.versions].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-        return `
-          <div class="space-y-5">
-            ${!isAdmin ? `
-              <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex items-center justify-between gap-2">
-                <span>当前身份「${esc(user.nickname)}（${esc(ROLE_LABELS[user.role].name)}）」仅可查看目录与版本记录；修改分类、合并词条与回退操作需管理员（admin）权限。</span>
-                <button id="maintainLoginBtn" type="button" class="shrink-0 font-semibold text-indigo-700 hover:underline">去登录</button>
-              </div>
-            ` : ''}
-
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <!-- Left Column: Category Manager + Maintain Operation Logs -->
-              <div class="lg:col-span-5 space-y-5">
-                <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                  <div>
-                    <h2 class="text-base font-bold text-slate-900">分类目录维护</h2>
-                    <p class="text-xs text-slate-500">管理百科多级分类层级结构（操作自动记入下方可回退日志）</p>
-                  </div>
-                  <div class="flex gap-2">
-                    <input id="newCatName" type="text" placeholder="新分类名称（如：地理、艺术）" class="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" ${!isAdmin ? 'disabled' : ''} />
-                    <select id="newCatParent" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white" ${!isAdmin ? 'disabled' : ''}>
-                      <option value="">顶级分类</option>
-                      ${state.categories.filter((c) => !c.parentId).map((c) => `<option value="${esc(c.id)}">归属：${esc(c.name)}</option>`).join('')}
-                    </select>
-                    <button id="addCatBtn" type="button" class="px-3 py-2 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-40 shrink-0" ${!isAdmin ? 'disabled' : ''}>新增</button>
-                  </div>
-                  <div class="divide-y divide-slate-100">
-                    ${state.categories.map((c) => `
-                      <div class="py-2 flex items-center justify-between text-sm">
-                        <span class="text-slate-800">${c.parentId ? '└ ' : ''}${esc(getCategoryName(c.id))}</span>
-                        <button data-del-cat="${esc(c.id)}" type="button" class="del-cat-btn text-xs text-rose-500 hover:text-rose-700 disabled:opacity-30" ${!isAdmin ? 'disabled' : ''}>删除</button>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-
-                <!-- Separate Maintain Operation Log & Undo Panel -->
-                <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                  <div class="flex items-center justify-between">
-                    <div>
-                      <h2 class="text-base font-bold text-slate-900">维护操作记录（${state.maintainLogs.length}）</h2>
-                      <p class="text-xs text-slate-500">创建分类、修改所属分类、合并词条均记录在此，误操作可一键回退</p>
-                    </div>
-                  </div>
-                  <div class="space-y-2 max-h-80 overflow-y-auto custom-scroll">
-                    ${state.maintainLogs.length === 0 ? '<p class="text-xs text-slate-400 py-2">暂无维护操作记录。</p>' : state.maintainLogs.map((log) => `
-                      <div class="p-3 rounded-lg border ${log.undone ? 'bg-slate-50 border-slate-100 opacity-65' : 'bg-slate-50/70 border-slate-200'}">
-                        <div class="flex items-start justify-between gap-2">
-                          <div class="text-xs font-medium text-slate-800 leading-relaxed">${esc(log.label)}</div>
-                          ${log.undone
-                            ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 shrink-0">已回退</span>'
-                            : `<button data-undo-maintain="${esc(log.id)}" type="button" class="undo-maintain-btn text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:underline disabled:opacity-40 shrink-0" ${!isAdmin ? 'disabled' : ''}>回退此操作</button>`}
-                        </div>
-                        <div class="text-[11px] text-slate-400 mt-1">${esc(log.operatorName)} · ${esc(log.createdAt)}</div>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              </div>
-
-              <!-- Right Column: Recategorize + Merge + Version Snapshots with Diff -->
-              <div class="lg:col-span-7 space-y-5">
-                <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
-                  <!-- Recategorize Entry -->
-                  <div class="space-y-3">
-                    <div>
-                      <h2 class="text-base font-bold text-slate-900">修改词条所属分类</h2>
-                      <p class="text-xs text-slate-500">快速调整已有词条的归属分类，修改后会记入左侧维护操作记录。</p>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <select id="recatEntrySelect" class="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white" ${!isAdmin ? 'disabled' : ''}>
-                        ${published.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}（${esc(getCategoryName(e.categoryId))}）</option>`).join('')}
-                      </select>
-                      <select id="recatCatSelect" class="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white" ${!isAdmin ? 'disabled' : ''}>
-                        ${state.categories.map((c) => `<option value="${esc(c.id)}">移至：${esc(getCategoryName(c.id))}</option>`).join('')}
-                      </select>
-                      <button id="execRecatBtn" type="button" class="px-3 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-40" ${!isAdmin ? 'disabled' : ''}>修改所属分类</button>
-                    </div>
-                  </div>
-
-                  <!-- Merge Duplicate Entries -->
-                  <div class="pt-4 border-t border-slate-100 space-y-3">
-                    <div>
-                      <h2 class="text-base font-bold text-slate-900">重复词条合并（平滑重定向）</h2>
-                      <p class="text-xs text-slate-500">将重复源词条归并至目标词条，访问旧链接时自动提示并跳转。</p>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <select id="mergeSrcSelect" class="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white" ${!isAdmin ? 'disabled' : ''}>
-                        ${published.map((e) => `<option value="${esc(e.id)}">被合并：${esc(e.title)}</option>`).join('')}
-                      </select>
-                      <select id="mergeDstSelect" class="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white" ${!isAdmin ? 'disabled' : ''}>
-                        ${published.map((e, idx) => `<option value="${esc(e.id)}" ${idx === 1 ? 'selected' : ''}>保留目标：${esc(e.title)}</option>`).join('')}
-                      </select>
-                      <button id="execMergeBtn" type="button" class="px-3 py-2 text-sm font-medium bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-40" ${!isAdmin ? 'disabled' : ''}>执行合并</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Version Snapshots with Diff & Rollback -->
-                <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                  <div>
-                    <h2 class="text-base font-bold text-slate-900">词条历史版本对比与回退</h2>
-                    <p class="text-xs text-slate-500">保留每次发布的历史快照，支持对比当前版本差异或一键恢复旧版本。</p>
-                  </div>
-                  <div class="divide-y divide-slate-100">
-                    ${allVersions.map((v) => {
-                      const entry = state.entries.find((e) => e.id === v.entryId);
-                      const ed = getUserById(v.editorId);
-                      return `
-                        <div class="py-3 flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <div class="text-sm font-semibold text-slate-900">${esc(entry ? entry.title : v.entryId)} <span class="text-xs font-mono text-indigo-600">v${v.versionNo}</span></div>
-                            <div class="text-xs text-slate-500">${esc(v.changeLog)} · ${esc(ed.nickname)} · ${esc(v.createdAt)}</div>
-                          </div>
-                          <div class="flex items-center gap-2">
-                            <button data-diff-ver="${esc(v.id)}" type="button" class="diff-ver-btn px-3 py-1 text-xs font-medium border border-indigo-200 bg-indigo-50/50 rounded-lg text-indigo-700 hover:bg-indigo-100">对比差异</button>
-                            <button data-rollback-ver="${esc(v.id)}" type="button" class="rollback-ver-btn px-3 py-1 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-40" ${!isAdmin ? 'disabled' : ''}>回退到此版本</button>
-                          </div>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      /* ---------------- TAB 4: GOVERNANCE & REVIEW ---------------- */
       function renderGovernanceView() {
-        const user = getCurrentUser();
-        const pendingEntries = state.entries.filter((e) => e.status === 'PENDING');
-        const pendingReports = state.reports.filter((r) => r.status === 'PENDING');
-        const pendingApps = state.editorApps.filter((a) => a.status === 'PENDING');
-        const approvedApps = state.editorApps.filter((a) => {
-          if (a.status !== 'APPROVED') return false;
-          const u = state.users.find((x) => x.id === a.userId);
-          return u && u.role === 'EDITOR';
-        });
-        const allowed = canReview(user);
-
-        return `
-          <div class="space-y-5">
-            ${!allowed ? `
-              <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex items-center justify-between gap-2">
-                <span>当前身份「${esc(user.nickname)}（${esc(ROLE_LABELS[user.role].name)}）」为只读状态；请使用审核员（reviewer01）或管理员（admin）账号登录执行审批。</span>
-                <button id="govLoginBtn" type="button" class="shrink-0 font-semibold text-indigo-700 hover:underline">切换/登录</button>
-              </div>
-            ` : ''}
-
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h2 class="text-sm font-bold text-slate-900">待审词条队列（${pendingEntries.length}）</h2>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">审核员</span>
-                </div>
-                ${pendingEntries.length === 0 ? '<p class="text-xs text-slate-400 py-4">当前没有待审词条。</p>' : pendingEntries.map((e) => `
-                  <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-semibold text-sm text-slate-900">${esc(e.title)}</span>
-                      <span class="text-[10px] px-1.5 py-0.5 rounded-full ${e.isUpdate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}">${e.isUpdate ? '词条更新' : '新建词条'}</span>
-                    </div>
-                    <p class="text-xs text-slate-600">${esc(e.summary)}</p>
-                    <div class="text-[11px] text-slate-400">提交人：${esc(getUserById(e.authorId).nickname)} · ${esc(e.updatedAt)}</div>
-                    <div class="flex gap-2 pt-1">
-                      <button data-approve-entry="${esc(e.id)}" type="button" class="approve-entry-btn px-3 py-1 text-xs font-medium bg-emerald-600 text-white rounded-md hover:bg-emerald-700 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>审核通过并发布</button>
-                      <button data-reject-entry="${esc(e.id)}" type="button" class="reject-entry-btn px-3 py-1 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 rounded-md hover:bg-rose-100 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>驳回</button>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h2 class="text-sm font-bold text-slate-900">纠错与违规举报（${pendingReports.length}）</h2>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">审核员</span>
-                </div>
-                ${pendingReports.length === 0 ? '<p class="text-xs text-slate-400 py-4">当前没有待处理举报。</p>' : pendingReports.map((r) => {
-                  const target = state.entries.find((e) => e.id === r.entryId);
-                  return `
-                    <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="font-semibold text-sm text-slate-900">${esc(target ? target.title : r.entryId)}</span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">${esc(r.type)}</span>
-                      </div>
-                      <p class="text-xs text-slate-600">${esc(r.reason)}</p>
-                      <div class="text-[11px] text-slate-400">反馈人：${esc(getUserById(r.submitterId).nickname)}</div>
-                      <div class="flex flex-wrap gap-1.5 pt-1">
-                        <button data-resolve-report="${esc(r.id)}" data-action="RESOLVE" type="button" class="resolve-report-btn px-2.5 py-1 text-xs font-medium bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>标记已处理</button>
-                        <button data-resolve-report="${esc(r.id)}" data-action="OFFLINE" type="button" class="resolve-report-btn px-2.5 py-1 text-xs font-medium bg-rose-600 text-white rounded-md hover:bg-rose-700 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>下架该词条</button>
-                        <button data-resolve-report="${esc(r.id)}" data-action="CLOSE" type="button" class="resolve-report-btn px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md hover:bg-slate-200 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>无效关闭</button>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                <div class="space-y-3">
-                  <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-900">编辑者资格审批（${pendingApps.length}）</h2>
-                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">审核 / 管理</span>
-                  </div>
-                  ${pendingApps.length === 0 ? '<p class="text-xs text-slate-400 py-2">暂无待审批的编辑者申请。</p>' : pendingApps.map((a) => {
-                    const applicant = getUserById(a.userId);
-                    return `
-                      <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
-                        <div class="font-semibold text-sm text-slate-900">${esc(applicant.nickname)} <span class="text-xs font-normal text-slate-500">（${esc(applicant.account)}）</span></div>
-                        <p class="text-xs text-slate-600">${esc(a.reason)}</p>
-                        <div class="flex gap-2 pt-1">
-                          <button data-handle-app="${esc(a.id)}" data-decision="APPROVED" type="button" class="handle-app-btn px-3 py-1 text-xs font-medium bg-emerald-600 text-white rounded-md hover:bg-emerald-700 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>批准并赋权</button>
-                          <button data-handle-app="${esc(a.id)}" data-decision="REJECTED" type="button" class="handle-app-btn px-3 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md hover:bg-slate-200 disabled:opacity-40" ${!allowed ? 'disabled' : ''}>驳回</button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-
-                <div class="pt-4 border-t border-slate-200 space-y-3">
-                  <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-slate-900">已通过的编辑者资格（${approvedApps.length}）</h3>
-                    <span class="text-[11px] text-slate-400">支持撤销授权</span>
-                  </div>
-                  ${approvedApps.length === 0 ? '<p class="text-xs text-slate-400 py-2">当前暂无已授权的编辑者。</p>' : approvedApps.map((a) => {
-                    const edUser = getUserById(a.userId);
-                    const reviewer = getUserById(a.reviewerId);
-                    return `
-                      <div class="p-3 rounded-lg border border-emerald-200 bg-emerald-50/40 flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <div class="flex items-center gap-1.5">
-                            <span class="text-sm font-semibold text-slate-900">${esc(edUser.nickname)}</span>
-                            <span class="text-[11px] text-slate-500">(${esc(edUser.account)})</span>
-                          </div>
-                          <div class="text-[11px] text-slate-500 mt-0.5">审批人：${esc(reviewer.nickname)} · ${esc(a.reviewedAt || a.createdAt)}</div>
-                        </div>
-                        <button data-revoke-app="${esc(a.id)}" type="button" class="revoke-app-btn px-2.5 py-1 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 rounded-md hover:bg-rose-100 disabled:opacity-40 shrink-0" ${!allowed ? 'disabled' : ''}>撤销授权</button>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      /* ---------------- TAB 5: PROFILE & ACCOUNT SETTINGS ---------------- */
-      function renderProfileView() {
-        const user = getCurrentUser();
-        if (user.role === 'GUEST') {
+        const user = appState.user;
+        if (user.role !== 'REVIEWER') {
           return `
-            <div class="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
-              <div class="w-11 h-11 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
-                <i data-lucide="user" class="w-5 h-5"></i>
+            <div class="max-w-xl mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center">
+              <div class="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="shield-alert" class="w-5 h-5"></i>
               </div>
-              <h2 class="text-base font-bold text-slate-900 mb-2">游客模式无法保存个人记录</h2>
-              <p class="text-xs text-slate-500 mb-5">登录或注册账号后，可管理个人资料、修改密码、查看收藏夹、浏览历史及编辑者申请进度。</p>
-              <div class="flex justify-center gap-2">
-                <button id="profileGoLoginBtn" type="button" class="px-4 py-2 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">立即登录</button>
-                <button id="profileGoRegBtn" type="button" class="px-4 py-2 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">注册新账号</button>
-              </div>
+              <h2 class="text-lg font-bold text-slate-900 mb-2">仅审核员可查看和审批待审列表</h2>
+              <p class="text-sm text-slate-600 mb-5">当前身份为「${esc(user.displayName)}（${esc(ROLE_LABELS[user.role].name)}）」。服务端会拒绝游客或编辑者访问审核接口，请使用审核员账号（reviewer01）登录。</p>
+              <button id="govLoginBtn" type="button" class="px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">登录审核员账号</button>
             </div>
           `;
         }
 
-        const rMeta = ROLE_LABELS[user.role] || ROLE_LABELS.USER;
-        const myFavs = state.favorites.filter((f) => f.userId === user.id);
-        const myHist = state.history.filter((h) => h.userId === user.id);
-        const myNotices = state.notifications.filter((n) => n.userId === user.id);
-        const myApps = state.editorApps.filter((a) => a.userId === user.id);
+        let bodyHtml = '';
+        if (appState.pendingLoading) {
+          bodyHtml = '<div class="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">正在加载待审词条列表…</div>';
+        } else if (appState.pendingError) {
+          bodyHtml = `<div class="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-700">${esc(appState.pendingError)}</div>`;
+        } else if (appState.pendingList.length === 0) {
+          bodyHtml = '<div class="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">当前没有待审核的词条。</div>';
+        } else {
+          bodyHtml = '<div class="space-y-4">' + appState.pendingList.map((item) => `
+            <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-mono text-slate-400">#${esc(item.id)}</span>
+                    <h3 class="text-base font-bold text-slate-900">${esc(item.title)}</h3>
+                    <span class="text-[11px] px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-200">待审核</span>
+                  </div>
+                  <div class="text-xs text-slate-500 mt-1">
+                    提交人：${esc(item.authorName || item.authorUsername || '未知')}（${esc(item.authorUsername || '—')}） · 提交时间：${esc(formatTime(item.createdAt))}
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button data-approve-id="${item.id}" type="button" class="approve-entry-btn px-3.5 py-1.5 text-xs font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition">审核通过并发布</button>
+                  <button data-reject-id="${item.id}" type="button" class="reject-entry-btn px-3.5 py-1.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 rounded-lg hover:bg-rose-100 transition">驳回</button>
+                </div>
+              </div>
+              <div class="text-xs text-slate-700 bg-slate-50 border-l-4 border-indigo-400 px-3 py-2 rounded-r-md">
+                <strong>摘要：</strong>${esc(item.summary)}
+              </div>
+              <div class="text-sm text-slate-700 bg-slate-50/60 border border-slate-100 rounded-lg p-3.5 whitespace-pre-wrap leading-6 max-h-60 overflow-y-auto custom-scroll">${esc(item.body)}</div>
+            </div>
+          `).join('') + '</div>';
+        }
 
         return `
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div class="lg:col-span-7 space-y-5">
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center">${esc(user.nickname.slice(0, 1))}</div>
-                    <div>
-                      <div class="flex items-center gap-2">
-                        <span class="text-sm font-bold text-slate-900">${esc(user.nickname)}</span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${rMeta.badge}">${esc(rMeta.name)}</span>
-                      </div>
-                      <div class="text-xs text-slate-500">账号：${esc(user.account)} · 邮箱：${esc(user.email || '未绑定')}</div>
-                    </div>
-                  </div>
-                  <button id="openChangePwdBtn" type="button" class="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50">修改密码</button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">修改昵称</label>
-                    <input id="profNickInput" type="text" value="${esc(user.nickname)}" class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">个人简介</label>
-                    <input id="profBioInput" type="text" value="${esc(user.bio || '')}" class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
-                  </div>
-                </div>
-                <div class="flex justify-end">
-                  <button id="saveProfileBtn" type="button" class="px-4 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">保存资料</button>
-                </div>
+          <div class="space-y-4">
+            <div class="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-5 py-3.5">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">待审词条队列（${appState.pendingList.length}）</h2>
+                <p class="text-xs text-slate-500">通过后词条状态变为 PUBLISHED 并立即对游客可见；已处理词条不可重复审核</p>
               </div>
-
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h2 class="text-sm font-bold text-slate-900">我的词条收藏（${myFavs.length}）</h2>
-                  <div class="flex flex-wrap gap-1.5">
-                    ${['ALL', ...getUserFavFolders(user.id)].map((fn) => `
-                      <button data-fav-folder="${esc(fn)}" type="button" class="fav-folder-tab px-2.5 py-0.5 text-[11px] rounded-full border transition ${
-                        (state.selectedFavFolder || 'ALL') === fn ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }">${fn === 'ALL' ? '全部' : esc(fn)}</button>
-                    `).join('')}
-                  </div>
-                </div>
-                ${(() => {
-                  const shownFavs = (state.selectedFavFolder && state.selectedFavFolder !== 'ALL')
-                    ? myFavs.filter((f) => (f.folder || '默认收藏夹') === state.selectedFavFolder)
-                    : myFavs;
-                  if (shownFavs.length === 0) return '<p class="text-xs text-slate-400 py-2">该分组下暂无收藏词条。</p>';
-                  return '<div class="divide-y divide-slate-100">' + shownFavs.map((f) => {
-                    const e = state.entries.find((x) => x.id === f.entryId);
-                    if (!e) return '';
-                    const st = STATUS_LABELS[e.status] || STATUS_LABELS.PUBLISHED;
-                    return `
-                      <div class="py-2.5 flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <div class="flex flex-wrap items-center gap-1.5">
-                            <button data-open-entry="${esc(e.id)}" type="button" class="open-entry-btn text-left text-sm font-medium text-slate-900 hover:text-indigo-600">${esc(e.title)}</button>
-                            <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${esc(f.folder || '默认收藏夹')}</span>
-                            <span class="text-[11px] px-2 py-0.5 rounded-full border ${st.cls}">${st.text}</span>
-                          </div>
-                          ${f.note ? `<div class="text-xs text-slate-500 mt-1">备注：${esc(f.note)}</div>` : ''}
-                        </div>
-                        <div class="flex items-center gap-2.5 shrink-0 pt-0.5">
-                          <button data-edit-fav="${esc(e.id)}" type="button" class="edit-fav-btn text-xs text-indigo-600 hover:underline">改分组/备注</button>
-                          <button data-unfav="${esc(e.id)}" type="button" class="unfav-btn text-xs text-slate-400 hover:text-rose-600">取消收藏</button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('') + '</div>';
-                })()}
-              </div>
-
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h2 class="text-sm font-bold text-slate-900">最近浏览历史（${myHist.length}）</h2>
-                  ${myHist.length > 0 ? `<button id="clearAllHistoryBtn" type="button" class="text-xs text-rose-600 hover:underline">清空历史</button>` : ''}
-                </div>
-                ${myHist.length === 0 ? '<p class="text-xs text-slate-400">暂无浏览记录。</p>' : `<div class="divide-y divide-slate-100">` + myHist.map((h) => {
-                  const e = state.entries.find((x) => x.id === h.entryId);
-                  if (!e) return '';
-                  return `
-                    <div class="py-2 flex items-center justify-between gap-2 text-sm">
-                      <button data-open-entry="${esc(e.id)}" type="button" class="open-entry-btn text-slate-800 hover:text-indigo-600 font-medium">${esc(e.title)}</button>
-                      <div class="flex items-center gap-3 shrink-0">
-                        <span class="text-xs text-slate-400">${esc(h.viewedAt)}</span>
-                        <button data-del-hist="${esc(e.id)}" type="button" class="del-hist-btn text-xs text-slate-400 hover:text-rose-600">删除</button>
-                      </div>
-                    </div>
-                  `;
-                }).join('') + `</div>`}
-              </div>
+              <button id="refreshPendingBtn" type="button" class="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50">刷新队列</button>
             </div>
-
-            <div class="lg:col-span-5 space-y-5">
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <h2 class="text-sm font-bold text-slate-900">编辑者资格申请</h2>
-                ${canEdit(user) ? `
-                  <p class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">你当前已具备「${esc(rMeta.name)}」权限，可直接前往词条编辑台创建或修改词条。</p>
-                ` : `
-                  <div class="space-y-2">
-                    <textarea id="appReasonInput" rows="2" placeholder="说明你擅长的知识领域与申请理由..." class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"></textarea>
-                    <button id="submitEditorAppBtn" type="button" class="w-full py-2 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">提交编辑者资格申请</button>
-                  </div>
-                `}
-                ${myApps.length > 0 ? `
-                  <div class="pt-2 border-t border-slate-100 space-y-2">
-                    <div class="text-xs font-medium text-slate-600">我的申请记录</div>
-                    ${myApps.map((a) => `
-                      <div class="text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
-                        <div>
-                          <div class="text-slate-700">${esc(a.reason)}</div>
-                          <div class="text-[11px] text-slate-400 mt-0.5">状态：${a.status === 'PENDING' ? '待审批' : a.status === 'APPROVED' ? '已通过' : a.status === 'REVOKED' ? '已撤销授权' : '已驳回'}</div>
-                        </div>
-                        ${a.status === 'PENDING' ? `<button data-withdraw-app="${esc(a.id)}" type="button" class="withdraw-app-btn text-rose-600 hover:underline shrink-0">撤回</button>` : ''}
-                      </div>
-                    `).join('')}
-                  </div>
-                ` : ''}
-              </div>
-
-              <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h2 class="text-sm font-bold text-slate-900">站内通知（${myNotices.length}）</h2>
-                  ${myNotices.some((n) => !n.read) ? `<button id="markAllReadBtn" type="button" class="text-xs text-indigo-600 hover:underline">全部已读</button>` : ''}
-                </div>
-                ${myNotices.length === 0 ? '<p class="text-xs text-slate-400">暂无通知。</p>' : `<div class="space-y-2">` + myNotices.map((n) => `
-                  <div class="p-2.5 rounded-lg text-xs border ${n.read ? 'bg-white border-slate-100 text-slate-500' : 'bg-indigo-50/60 border-indigo-200 text-slate-800'}">
-                    <div>${esc(n.text)}</div>
-                    <div class="text-[11px] text-slate-400 mt-1">${esc(n.createdAt)}</div>
-                  </div>
-                `).join('') + `</div>`}
-              </div>
-            </div>
+            ${bodyHtml}
           </div>
         `;
       }
 
-      /* ---------------- MAIN RENDER & EVENT BINDING ---------------- */
       function render() {
         renderHeader();
         const main = document.getElementById('appMain');
-        if (state.activeTab === 'auth') main.innerHTML = renderAuthPage();
-        else if (state.activeTab === 'browse') main.innerHTML = renderBrowseView();
-        else if (state.activeTab === 'editor') main.innerHTML = renderEditorView();
-        else if (state.activeTab === 'maintain') main.innerHTML = renderMaintainView();
-        else if (state.activeTab === 'governance') main.innerHTML = renderGovernanceView();
-        else if (state.activeTab === 'profile') main.innerHTML = renderProfileView();
+        if (appState.activeTab === 'auth') main.innerHTML = renderAuthPage();
+        else if (appState.activeTab === 'browse') main.innerHTML = renderBrowseView();
+        else if (appState.activeTab === 'editor') main.innerHTML = renderEditorView();
+        else if (appState.activeTab === 'governance') main.innerHTML = renderGovernanceView();
         if (window.lucide) lucide.createIcons();
         bindDynamicEvents();
-        saveState();
-      }
-
-      function openEntry(entryId) {
-        const entry = state.entries.find((e) => e.id === entryId);
-        if (!entry) {
-          showToast('未找到目标词条，可能尚未创建', 'warn');
-          return;
-        }
-        state.activeTab = 'browse';
-        state.activeEntryId = entryId;
-        if (entry.status === 'PUBLISHED') recordHistory(entryId);
-        render();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
       function showAuthError(msg) {
@@ -2275,45 +710,8 @@
         }
       }
 
-      function undoMaintainLog(logId) {
-        const log = state.maintainLogs.find((x) => x.id === logId);
-        if (!log || log.undone) return;
-        const p = log.payload || {};
-        if (log.actionType === 'ADD_CAT') {
-          const hasEntries = state.entries.some((e) => e.categoryId === p.catId);
-          if (hasEntries) {
-            showToast('该新增分类下已有词条，无法直接回退删除', 'warn');
-            return;
-          }
-          state.categories = state.categories.filter((c) => c.id !== p.catId);
-        } else if (log.actionType === 'DEL_CAT' && p.categorySnapshot) {
-          if (!state.categories.some((c) => c.id === p.categorySnapshot.id)) {
-            state.categories.push(p.categorySnapshot);
-          }
-        } else if (log.actionType === 'RECAT_ENTRY') {
-          const entry = state.entries.find((e) => e.id === p.entryId);
-          if (entry) entry.categoryId = p.oldCatId;
-        } else if (log.actionType === 'MERGE_ENTRY') {
-          const src = state.entries.find((e) => e.id === p.srcId);
-          if (src) {
-            src.status = p.oldStatus || 'PUBLISHED';
-            src.redirectEntryId = p.oldRedirectId || null;
-          }
-        }
-        log.undone = true;
-        showToast(`已回退操作：${log.label}`, 'success');
-        render();
-      }
-
       function bindDynamicEvents() {
-        // Auth Page Events
-        document.querySelectorAll('.auth-mode-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            state.authViewMode = btn.dataset.authMode;
-            render();
-          });
-        });
-
+        // Auth page
         document.querySelectorAll('.fill-demo-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             const accInput = document.getElementById('loginAccount');
@@ -2328,798 +726,227 @@
 
         const submitLoginBtn = document.getElementById('submitLoginBtn');
         if (submitLoginBtn) {
-          const doLogin = () => {
-            const acc = (document.getElementById('loginAccount').value || '').trim();
-            const pwd = (document.getElementById('loginPassword').value || '').trim();
-            if (!acc || !pwd) return showAuthError('请输入账号和密码');
-            const found = state.users.find((u) => u.account === acc && u.role !== 'GUEST');
-            if (!found) return showAuthError('账号不存在，请检查拼写或先注册新账号');
-            if (found.password !== pwd) return showAuthError('密码错误，请重新输入（演示账号默认密码为 123456）');
-            state.currentUserId = found.id;
-            state.editingEntryId = null;
-            state.activeTab = 'browse';
-            showToast(`登录成功，欢迎回来：${found.nickname}（${ROLE_LABELS[found.role].name}）`, 'success');
-            render();
+          const doLogin = async () => {
+            const username = (document.getElementById('loginAccount').value || '').trim();
+            const password = document.getElementById('loginPassword').value || '';
+            if (!username || !password) return showAuthError('请输入账号和密码');
+            submitLoginBtn.disabled = true;
+            try {
+              const user = await apiFetch('/api/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({ username, password })
+              });
+              appState.user = user;
+              appState.mySubmissions = [];
+              appState.pendingList = [];
+              appState.editorDraft = { title: '', summary: '', body: '' };
+              showToast(`登录成功：${user.displayName}（${ROLE_LABELS[user.role].name}）`, 'success');
+              if (user.role === 'EDITOR') await switchTab('editor');
+              else if (user.role === 'REVIEWER') await switchTab('governance');
+              else await switchTab('browse');
+            } catch (err) {
+              showAuthError(err.message || '登录失败');
+            } finally {
+              submitLoginBtn.disabled = false;
+            }
           };
           submitLoginBtn.addEventListener('click', doLogin);
           const pwdInput = document.getElementById('loginPassword');
           if (pwdInput) pwdInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
         }
 
-        const submitRegisterBtn = document.getElementById('submitRegisterBtn');
-        if (submitRegisterBtn) {
-          submitRegisterBtn.addEventListener('click', () => {
-            const acc = (document.getElementById('regAccount').value || '').trim();
-            const nick = (document.getElementById('regNickname').value || '').trim();
-            const email = (document.getElementById('regEmail').value || '').trim();
-            const p1 = (document.getElementById('regPass1').value || '').trim();
-            const p2 = (document.getElementById('regPass2').value || '').trim();
-            if (!acc || !nick || !email || !p1) return showAuthError('请完整填写所有必填项');
-            if (p1.length < 6) return showAuthError('密码长度不能少于 6 位');
-            if (p1 !== p2) return showAuthError('两次输入的密码不一致');
-            if (state.users.some((u) => u.account === acc)) return showAuthError('该账号已被注册，请更换账号名');
-            const newId = uid('u');
-            state.users.push({ id: newId, account: acc, password: p1, email, nickname: nick, role: 'USER', status: 'ACTIVE', bio: '新注册普通用户' });
-            state.currentUserId = newId;
-            state.activeTab = 'browse';
-            addNotice(newId, '注册成功！你当前为普通用户，可在个人中心申请编辑者资格。');
-            showToast(`注册成功，已自动登录为 ${nick}`, 'success');
-            render();
-          });
-        }
-
-        const submitResetBtn = document.getElementById('submitResetBtn');
-        if (submitResetBtn) {
-          submitResetBtn.addEventListener('click', () => {
-            const acc = (document.getElementById('rstAccount').value || '').trim();
-            const email = (document.getElementById('rstEmail').value || '').trim();
-            const np = (document.getElementById('rstNewPass').value || '').trim();
-            if (!acc || !email || !np) return showAuthError('请填写账号、绑定邮箱和新密码');
-            if (np.length < 6) return showAuthError('新密码长度不能少于 6 位');
-            const found = state.users.find((u) => u.account === acc && u.role !== 'GUEST');
-            if (!found || found.email !== email) return showAuthError('账号与绑定邮箱不匹配');
-            found.password = np;
-            state.authViewMode = 'login';
-            showToast('密码重置成功，请使用新密码登录', 'success');
-            render();
-          });
-        }
-
         const backBrowse = document.getElementById('backToBrowseFromAuth');
         if (backBrowse) {
-          backBrowse.addEventListener('click', () => {
-            state.activeTab = 'browse';
-            render();
-          });
+          backBrowse.addEventListener('click', () => switchTab('browse'));
         }
 
-        ['commentLoginPromptBtn', 'goToLoginFromEditorBtn', 'maintainLoginBtn', 'govLoginBtn', 'profileGoLoginBtn'].forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.addEventListener('click', () => openAuthView('login'));
-        });
-        const profReg = document.getElementById('profileGoRegBtn');
-        if (profReg) profReg.addEventListener('click', () => openAuthView('register'));
-
-        // Category buttons
-        document.querySelectorAll('.cat-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            state.selectedCategoryId = btn.dataset.cat;
-            render();
-          });
-        });
-
-        // Open entry buttons
-        document.querySelectorAll('.open-entry-btn').forEach((btn) => {
-          btn.addEventListener('click', () => openEntry(btn.dataset.openEntry));
-        });
-
-        ['clearSearchFilterBtn', 'clearSearchTopBtn'].forEach((id) => {
+        ['goToLoginFromEditorBtn', 'govLoginBtn'].forEach((id) => {
           const el = document.getElementById(id);
           if (el) {
             el.addEventListener('click', () => {
-              state.searchQuery = '';
-              state.forceOriginalSearch = false;
-              state.selectedCategoryId = 'ALL';
-              document.getElementById('globalSearchInput').value = '';
+              appState.activeTab = 'auth';
               render();
             });
           }
         });
 
-        const forceOrigBtn = document.getElementById('forceOriginalSearchBtn');
-        if (forceOrigBtn) {
-          forceOrigBtn.addEventListener('click', () => {
-            state.forceOriginalSearch = true;
+        // Browse view
+        document.querySelectorAll('.open-pub-btn').forEach((btn) => {
+          btn.addEventListener('click', () => loadPublishedDetail(btn.dataset.openPub));
+        });
+        const refreshPub = document.getElementById('refreshPublishedBtn');
+        if (refreshPub) {
+          refreshPub.addEventListener('click', () => loadPublishedList(appState.activeArticleId));
+        }
+
+        // Editor view
+        const edTitle = document.getElementById('edTitle');
+        const edSummary = document.getElementById('edSummary');
+        const edBody = document.getElementById('edBody');
+        if (edTitle) edTitle.addEventListener('input', () => { appState.editorDraft.title = edTitle.value; });
+        if (edSummary) edSummary.addEventListener('input', () => { appState.editorDraft.summary = edSummary.value; });
+        if (edBody) edBody.addEventListener('input', () => { appState.editorDraft.body = edBody.value; });
+
+        const clearEdBtn = document.getElementById('clearEditorBtn');
+        if (clearEdBtn) {
+          clearEdBtn.addEventListener('click', () => {
+            appState.editorDraft = { title: '', summary: '', body: '' };
             render();
           });
         }
 
-        document.querySelectorAll('.use-correction-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const fixed = btn.dataset.useCorrection;
-            state.forceOriginalSearch = false;
-            executeSearch(fixed);
-          });
-        });
-
-        // Internal wiki links (click + hover preview)
-        const popover = document.getElementById('linkPreviewPopover');
-        document.querySelectorAll('.wiki-link').forEach((el) => {
-          el.addEventListener('click', () => {
-            const tid = el.dataset.wikiTarget;
-            if (tid) openEntry(tid);
-            else showToast(`词条「${el.dataset.wikiName}」尚未创建`, 'warn');
-          });
-          el.addEventListener('mouseenter', (ev) => {
-            const target = state.entries.find((e) => e.id === el.dataset.wikiTarget);
-            if (!target) return;
-            document.getElementById('previewTitle').textContent = target.title;
-            document.getElementById('previewCat').textContent = getCategoryName(target.categoryId);
-            document.getElementById('previewSummary').textContent = target.summary;
-            popover.style.left = Math.min(ev.clientX + 12, window.innerWidth - 270) + 'px';
-            popover.style.top = Math.min(ev.clientY + 14, window.innerHeight - 130) + 'px';
-            popover.classList.remove('hidden');
-          });
-          el.addEventListener('mouseleave', () => popover.classList.add('hidden'));
-        });
-
-        // Favorite toggle & instant folder/note modal
-        const favBtn = document.getElementById('toggleFavBtn');
-        if (favBtn) {
-          favBtn.addEventListener('click', () => {
-            const user = getCurrentUser();
-            if (user.role === 'GUEST') {
-              showToast('游客无法收藏，请先登录', 'warn');
+        const submitArtBtn = document.getElementById('submitArticleBtn');
+        if (submitArtBtn) {
+          submitArtBtn.addEventListener('click', async () => {
+            const title = (edTitle.value || '').trim();
+            const summary = (edSummary.value || '').trim();
+            const body = (edBody.value || '').trim();
+            if (!title || !summary || !body) {
+              showToast('请完整填写词条标题、摘要和正文', 'warn');
               return;
             }
-            const existing = state.favorites.find((f) => f.userId === user.id && f.entryId === state.activeEntryId);
-            if (existing) {
-              openFavoriteModal(state.activeEntryId, false);
-            } else {
-              state.favorites.unshift({
-                userId: user.id,
-                entryId: state.activeEntryId,
-                folder: '默认收藏夹',
-                note: '',
-                createdAt: nowStr()
+            appState.submitting = true;
+            render();
+            try {
+              await apiFetch('/api/articles', {
+                method: 'POST',
+                body: JSON.stringify({ title, summary, body })
               });
+              appState.editorDraft = { title: '', summary: '', body: '' };
+              showToast('词条已提交至服务端，当前状态：待审核', 'success');
+              await loadMySubmissions();
+            } catch (err) {
+              showToast(err.message || '提交失败', 'error');
+            } finally {
+              appState.submitting = false;
               render();
-              openFavoriteModal(state.activeEntryId, true);
             }
           });
         }
 
-        // Submit comment
-        const cmtBtn = document.getElementById('submitCommentBtn');
-        if (cmtBtn) {
-          cmtBtn.addEventListener('click', () => {
-            const input = document.getElementById('newCommentInput');
-            const text = (input.value || '').trim();
-            if (!text) {
-              showToast('评论内容不能为空', 'warn');
-              return;
-            }
-            state.comments.unshift({
-              id: uid('cm'),
-              entryId: state.activeEntryId,
-              userId: getCurrentUser().id,
-              content: text,
-              likes: [],
-              createdAt: nowStr()
-            });
-            showToast('评论发表成功', 'success');
-            render();
-          });
+        const refreshMine = document.getElementById('refreshMineBtn');
+        if (refreshMine) {
+          refreshMine.addEventListener('click', loadMySubmissions);
         }
 
-        document.querySelectorAll('.like-comment-btn').forEach((btn) => {
+        document.querySelectorAll('.preview-mine-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const user = getCurrentUser();
-            if (user.role === 'GUEST') {
-              showToast('请登录后点赞', 'warn');
-              return;
-            }
-            const cm = state.comments.find((c) => c.id === btn.dataset.likeComment);
-            if (!cm) return;
-            cm.likes = cm.likes || [];
-            const i = cm.likes.indexOf(user.id);
-            if (i >= 0) cm.likes.splice(i, 1);
-            else cm.likes.push(user.id);
-            render();
-          });
-        });
-
-        document.querySelectorAll('.del-comment-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            state.comments = state.comments.filter((c) => c.id !== btn.dataset.delComment);
-            showToast('已删除评论');
-            render();
-          });
-        });
-
-        const editBtn = document.getElementById('editThisEntryBtn');
-        if (editBtn) {
-          editBtn.addEventListener('click', () => {
-            state.editingEntryId = state.activeEntryId;
-            state.activeTab = 'editor';
-            render();
-          });
-        }
-
-        // Version history modal (with Diff & Rollback)
-        const verBtn = document.getElementById('openVersionModalBtn');
-        if (verBtn) {
-          verBtn.addEventListener('click', () => {
-            const user = getCurrentUser();
-            const isAdmin = user.role === 'ADMIN';
-            const entry = state.entries.find((e) => e.id === state.activeEntryId);
-            const vers = state.versions.filter((v) => v.entryId === state.activeEntryId).sort((a, b) => b.versionNo - a.versionNo);
+            const item = appState.mySubmissions.find((x) => String(x.id) === btn.dataset.previewMine);
+            if (!item) return;
+            const st = STATUS_LABELS[item.status] || STATUS_LABELS.PENDING;
             openModal(`
-              <div class="flex items-center justify-between mb-4">
-                <h3 class="text-base font-bold text-slate-900">历史版本：${esc(entry.title)}</h3>
-                <button id="closeModalX" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
-              </div>
-              <div class="space-y-3">
-                ${vers.length === 0 ? '<p class="text-xs text-slate-500">该词条暂无历史快照记录。</p>' : vers.map((v) => `
-                  <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                    <div class="flex items-center justify-between mb-1">
-                      <span class="text-xs font-bold text-indigo-700">版本 v${v.versionNo}</span>
-                      <span class="text-[11px] text-slate-400">${esc(v.createdAt)} · ${esc(getUserById(v.editorId).nickname)}</span>
-                    </div>
-                    <div class="text-xs text-slate-700 mb-2">变更说明：${esc(v.changeLog)}</div>
-                    <div class="text-[11px] text-slate-500 bg-white p-2 rounded border border-slate-100 mb-2">摘要快照：${esc(v.snapshot.summary)}</div>
-                    <div class="flex items-center gap-2">
-                      <button data-modal-diff="${esc(v.id)}" type="button" class="modal-diff-btn px-3 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md hover:bg-indigo-100">对比当前版本</button>
-                      ${isAdmin ? `<button data-modal-rollback="${esc(v.id)}" type="button" class="modal-rollback-btn px-3 py-1 text-xs font-medium bg-indigo-600 text-white rounded-md hover:bg-indigo-700">回退到此版本</button>` : `<span class="text-[11px] text-slate-400">仅管理员可回退</span>`}
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-            `);
-            document.getElementById('closeModalX').addEventListener('click', closeModal);
-            document.querySelectorAll('.modal-diff-btn').forEach((b) => {
-              b.addEventListener('click', () => openVersionDiffModal(b.dataset.modalDiff));
-            });
-            document.querySelectorAll('.modal-rollback-btn').forEach((b) => {
-              b.addEventListener('click', () => {
-                rollbackToVersion(b.dataset.modalRollback);
-                closeModal();
-              });
-            });
-          });
-        }
-
-        // Report modal
-        const repBtn = document.getElementById('openReportModalBtn');
-        if (repBtn) {
-          repBtn.addEventListener('click', () => {
-            const user = getCurrentUser();
-            if (user.role === 'GUEST') {
-              showToast('请先登录再提交纠错或举报', 'warn');
-              return;
-            }
-            const entry = state.entries.find((e) => e.id === state.activeEntryId);
-            openModal(`
-              <div class="flex items-center justify-between mb-4">
-                <h3 class="text-base font-bold text-slate-900">提交纠错 / 违规举报</h3>
-                <button id="closeModalX" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
-              </div>
-              <div class="space-y-3">
-                <div class="text-xs text-slate-600">目标词条：<strong>${esc(entry.title)}</strong></div>
-                <select id="repTypeSel" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
-                  <option value="内容纠错">内容纠错（事实或数据有误）</option>
-                  <option value="违规举报">违规举报（广告/不当内容）</option>
-                </select>
-                <textarea id="repReasonTxt" rows="3" placeholder="请具体描述问题所在..." class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"></textarea>
-                <div class="flex justify-end gap-2">
-                  <button id="cancelRepBtn" type="button" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg">取消</button>
-                  <button id="confirmRepBtn" type="button" class="px-4 py-1.5 text-xs font-medium bg-rose-600 text-white rounded-lg hover:bg-rose-700">提交至治理队列</button>
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-base font-bold text-slate-900">${esc(item.title)}</h3>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full border ${st.cls}">${st.text}</span>
                 </div>
+                <button id="closeModalX" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
               </div>
+              ${item.status === 'REJECTED' && item.rejectReason ? `
+                <div class="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-3 py-2 mb-3">
+                  <strong>驳回原因：</strong>${esc(item.rejectReason)}
+                </div>
+              ` : ''}
+              <div class="text-xs text-slate-700 bg-slate-50 border-l-4 border-indigo-500 px-3 py-2 rounded-r-md mb-3">${esc(item.summary)}</div>
+              <div class="text-sm text-slate-700 whitespace-pre-wrap leading-7 bg-slate-50/50 border border-slate-100 rounded-lg p-3.5">${esc(item.body)}</div>
             `);
             document.getElementById('closeModalX').addEventListener('click', closeModal);
-            document.getElementById('cancelRepBtn').addEventListener('click', closeModal);
-            document.getElementById('confirmRepBtn').addEventListener('click', () => {
-              const reason = (document.getElementById('repReasonTxt').value || '').trim();
-              if (!reason) {
-                showToast('请填写具体原因', 'warn');
-                return;
-              }
-              state.reports.unshift({
-                id: uid('rep'),
-                entryId: entry.id,
-                submitterId: user.id,
-                type: document.getElementById('repTypeSel').value,
-                reason,
-                status: 'PENDING',
-                handlerId: null,
-                resultNote: '',
-                createdAt: nowStr()
-              });
-              closeModal();
-              showToast('已提交至审核治理队列', 'success');
-              render();
-            });
           });
-        }
+        });
 
-        // Editor Tab events
-        const goApp = document.getElementById('goToProfileAppBtn');
-        if (goApp) {
-          goApp.addEventListener('click', () => {
-            state.activeTab = 'profile';
-            render();
+        document.querySelectorAll('.goto-pub-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            appState.activeArticleId = Number(btn.dataset.gotoPub);
+            await switchTab('browse');
           });
-        }
-        const pickPub = document.getElementById('pickPublishedToEdit');
-        if (pickPub) {
-          pickPub.addEventListener('change', () => {
-            if (pickPub.value) {
-              state.editingEntryId = pickPub.value;
-              render();
-            }
-          });
-        }
-        const resetEd = document.getElementById('resetEditorNewBtn');
-        if (resetEd) {
-          resetEd.addEventListener('click', () => {
-            state.editingEntryId = null;
-            render();
-          });
-        }
-        document.querySelectorAll('.load-edit-btn').forEach((btn) => {
+        });
+
+        document.querySelectorAll('.resubmit-mine-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
-            state.editingEntryId = btn.dataset.loadEdit;
-            render();
-          });
-        });
-        document.querySelectorAll('.del-draft-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const id = btn.dataset.delDraft;
-            const target = state.entries.find((e) => e.id === id);
-            state.entries = state.entries.filter((e) => e.id !== id);
-            if (state.editingEntryId === id) state.editingEntryId = null;
-            if (state.activeEntryId === id) state.activeEntryId = 'e1';
-            showToast(`已删除稿件「${target ? target.title : ''}」`);
+            const item = appState.mySubmissions.find((x) => String(x.id) === btn.dataset.resubmitMine);
+            if (!item) return;
+            appState.editorDraft = { title: item.title || '', summary: item.summary || '', body: item.body || '' };
+            showToast('已将原稿内容填入左侧表单，修改后即可重新提交');
             render();
           });
         });
 
-        function handleSaveEntry(targetStatus, isUpdateAction = false) {
-          const title = (document.getElementById('edTitle').value || '').trim();
-          const summary = (document.getElementById('edSummary').value || '').trim();
-          if (!title || !summary) {
-            showToast('请至少填写词条标题与一句话摘要', 'warn');
-            return;
-          }
-          const aliases = (document.getElementById('edAliases').value || '')
-            .split(/[,，]/)
-            .map((s) => s.trim())
-            .filter(Boolean);
-          const categoryId = document.getElementById('edCategory').value;
-          const revisionTag = (document.getElementById('edRevTag').value || '修订版 1.0').trim();
-          const changeLog = (document.getElementById('edChangeLog').value || '').trim();
-          const infobox = {};
-          (document.getElementById('edInfobox').value || '').split('\n').forEach((line) => {
-            const idx = line.indexOf(':');
-            if (idx > 0) infobox[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-          });
-          const rawBlocks = (document.getElementById('edBody').value || '').trim().split(/\n\s*\n/);
-          const sections = rawBlocks.map((blk, i) => {
-            const lines = blk.split('\n');
-            if (lines.length >= 2) return { heading: lines[0].trim(), body: lines.slice(1).join('\n').trim() };
-            return { heading: `正文节 ${i + 1}`, body: blk.trim() };
-          });
-
-          if (state.editingEntryId) {
-            const existing = state.entries.find((e) => e.id === state.editingEntryId);
-            if (existing) {
-              Object.assign(existing, {
-                title,
-                aliases,
-                categoryId,
-                revisionTag,
-                summary,
-                infobox,
-                sections,
-                status: targetStatus,
-                isUpdate: isUpdateAction || existing.isUpdate || false,
-                pendingChangeLog: changeLog || (isUpdateAction ? '更新已发布词条内容' : '提交词条审核'),
-                lastEditorId: getCurrentUser().id,
-                rejectReason: '',
-                updatedAt: nowStr()
-              });
-            }
-          } else {
-            const newId = uid('e');
-            state.entries.unshift({
-              id: newId,
-              title,
-              aliases,
-              categoryId,
-              revisionTag,
-              status: targetStatus,
-              isUpdate: false,
-              pendingChangeLog: changeLog || '新建词条提交审核',
-              redirectEntryId: null,
-              authorId: getCurrentUser().id,
-              updatedAt: nowStr(),
-              summary,
-              infobox,
-              sections
-            });
-            state.editingEntryId = newId;
-          }
-          showToast(
-            isUpdateAction
-              ? '已提交词条更新至审核队列'
-              : targetStatus === 'PENDING'
-              ? '已提交至审核队列'
-              : '已保存为草稿',
-            'success'
-          );
-          render();
+        // Governance / Review view
+        const refreshPending = document.getElementById('refreshPendingBtn');
+        if (refreshPending) {
+          refreshPending.addEventListener('click', loadPendingQueue);
         }
 
-        const saveDraftBtn = document.getElementById('saveDraftBtn');
-        if (saveDraftBtn) saveDraftBtn.addEventListener('click', () => handleSaveEntry('DRAFT', false));
-        const submitReviewBtn = document.getElementById('submitReviewBtn');
-        if (submitReviewBtn) submitReviewBtn.addEventListener('click', () => handleSaveEntry('PENDING', false));
-        const submitUpdateBtn = document.getElementById('submitUpdateBtn');
-        if (submitUpdateBtn) submitUpdateBtn.addEventListener('click', () => handleSaveEntry('PENDING', true));
-
-        // Maintain Tab events
-        const addCatBtn = document.getElementById('addCatBtn');
-        if (addCatBtn) {
-          addCatBtn.addEventListener('click', () => {
-            const name = (document.getElementById('newCatName').value || '').trim();
-            if (!name) {
-              showToast('请输入分类名称', 'warn');
-              return;
-            }
-            const parentId = document.getElementById('newCatParent').value || null;
-            const newCatId = uid('c');
-            state.categories.push({ id: newCatId, parentId, name, sortOrder: state.categories.length + 1 });
-            pushMaintainLog('ADD_CAT', `新增分类「${name}」`, { catId: newCatId });
-            showToast(`已新增分类「${name}」`, 'success');
-            render();
-          });
-        }
-        document.querySelectorAll('.del-cat-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const id = btn.dataset.delCat;
-            const hasEntries = state.entries.some((e) => e.categoryId === id);
-            if (hasEntries) {
-              showToast('该分类下仍有词条，不可直接删除', 'warn');
-              return;
-            }
-            const catSnap = state.categories.find((c) => c.id === id);
-            state.categories = state.categories.filter((c) => c.id !== id && c.parentId !== id);
-            if (catSnap) {
-              pushMaintainLog('DEL_CAT', `删除分类「${catSnap.name}」`, { categorySnapshot: catSnap });
-            }
-            showToast('分类已删除');
-            render();
-          });
-        });
-        const execRecatBtn = document.getElementById('execRecatBtn');
-        if (execRecatBtn) {
-          execRecatBtn.addEventListener('click', () => {
-            const entryId = document.getElementById('recatEntrySelect').value;
-            const newCatId = document.getElementById('recatCatSelect').value;
-            const entry = state.entries.find((e) => e.id === entryId);
-            if (!entry) return;
-            if (entry.categoryId === newCatId) {
-              showToast('该词条已属于目标分类', 'warn');
-              return;
-            }
-            const oldCatId = entry.categoryId;
-            const oldCatName = getCategoryName(oldCatId);
-            const newCatName = getCategoryName(newCatId);
-            entry.categoryId = newCatId;
-            pushMaintainLog('RECAT_ENTRY', `修改分类：「${entry.title}」（${oldCatName} → ${newCatName}）`, { entryId, oldCatId, newCatId });
-            showToast(`已将「${entry.title}」移至「${newCatName}」`, 'success');
-            render();
-          });
-        }
-        const execMergeBtn = document.getElementById('execMergeBtn');
-        if (execMergeBtn) {
-          execMergeBtn.addEventListener('click', () => {
-            const srcId = document.getElementById('mergeSrcSelect').value;
-            const dstId = document.getElementById('mergeDstSelect').value;
-            if (srcId === dstId) {
-              showToast('不能将词条合并到自身', 'warn');
-              return;
-            }
-            const src = state.entries.find((e) => e.id === srcId);
-            const dst = state.entries.find((e) => e.id === dstId);
-            if (src && dst) {
-              const oldStatus = src.status;
-              const oldRedirectId = src.redirectEntryId;
-              src.status = 'MERGED';
-              src.redirectEntryId = dst.id;
-              pushMaintainLog('MERGE_ENTRY', `合并重复词条：「${src.title}」→「${dst.title}」`, { srcId, oldStatus, oldRedirectId });
-              showToast(`已将「${src.title}」合并重定向至「${dst.title}」`, 'success');
-              render();
-            }
-          });
-        }
-        document.querySelectorAll('.undo-maintain-btn').forEach((btn) => {
-          btn.addEventListener('click', () => undoMaintainLog(btn.dataset.undoMaintain));
-        });
-        document.querySelectorAll('.diff-ver-btn').forEach((btn) => {
-          btn.addEventListener('click', () => openVersionDiffModal(btn.dataset.diffVer));
-        });
-        document.querySelectorAll('.rollback-ver-btn').forEach((btn) => {
-          btn.addEventListener('click', () => rollbackToVersion(btn.dataset.rollbackVer));
-        });
-
-        // Governance Tab events
         document.querySelectorAll('.approve-entry-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const e = state.entries.find((x) => x.id === btn.dataset.approveEntry);
-            if (!e) return;
-            e.status = 'PUBLISHED';
-            e.updatedAt = nowStr();
-            const existingVers = state.versions.filter((v) => v.entryId === e.id);
-            state.versions.push({
-              id: uid('v'),
-              entryId: e.id,
-              versionNo: existingVers.length + 1,
-              editorId: e.authorId,
-              changeLog: e.pendingChangeLog || '审核通过自动生成快照',
-              createdAt: nowStr(),
-              snapshot: {
-                title: e.title,
-                summary: e.summary,
-                infobox: JSON.parse(JSON.stringify(e.infobox || {})),
-                sections: JSON.parse(JSON.stringify(e.sections || []))
-              }
-            });
-            e.isUpdate = false;
-            addNotice(e.authorId, `你提交的词条「${e.title}」已审核通过并发布。`);
-            showToast(`词条「${e.title}」已发布并生成新版本快照`, 'success');
-            render();
+          btn.addEventListener('click', async () => {
+            const id = btn.dataset.approveId;
+            btn.disabled = true;
+            try {
+              const updated = await apiFetch(`/api/articles/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+              showToast(`词条「${updated.title}」已审核通过并发布`, 'success');
+              await loadPendingQueue();
+            } catch (err) {
+              showToast(err.message || '审核失败', 'error');
+              await loadPendingQueue();
+            }
           });
         });
 
         document.querySelectorAll('.reject-entry-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const e = state.entries.find((x) => x.id === btn.dataset.rejectEntry);
-            if (!e) return;
-            e.status = 'REJECTED';
-            e.rejectReason = '审核未通过，请补充事实依据后重新提交或在编辑台删除此稿件。';
-            addNotice(e.authorId, `词条「${e.title}」未通过审核，可在词条编辑台修改或删除。`);
-            showToast(`已驳回「${e.title}」并通知作者`);
-            render();
-          });
-        });
-
-        document.querySelectorAll('.resolve-report-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const r = state.reports.find((x) => x.id === btn.dataset.resolveReport);
-            if (!r) return;
-            const act = btn.dataset.action;
-            r.status = 'DONE';
-            r.handlerId = getCurrentUser().id;
-            const target = state.entries.find((e) => e.id === r.entryId);
-            if (act === 'OFFLINE' && target) {
-              target.status = 'OFFLINE';
-              addNotice(r.submitterId, `你举报的词条「${target.title}」核实成立，已做下架处理。`);
-              showToast(`已下架词条「${target.title}」`, 'warn');
-            } else {
-              addNotice(r.submitterId, `你提交的「${target ? target.title : ''}」反馈已处理完毕。`);
-              showToast('举报状态已更新', 'success');
-            }
-            render();
-          });
-        });
-
-        document.querySelectorAll('.handle-app-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const app = state.editorApps.find((a) => a.id === btn.dataset.handleApp);
-            if (!app) return;
-            const decision = btn.dataset.decision;
-            app.status = decision;
-            app.reviewerId = getCurrentUser().id;
-            app.reviewedAt = nowStr();
-            const applicant = state.users.find((u) => u.id === app.userId);
-            if (decision === 'APPROVED' && applicant) {
-              applicant.role = 'EDITOR';
-              addNotice(applicant.id, '恭喜！你的编辑者资格申请已通过，现在可以创建和编辑词条。');
-              showToast(`已批准「${applicant.nickname}」成为编辑者`, 'success');
-            } else if (applicant) {
-              addNotice(applicant.id, '你的编辑者资格申请暂未通过，可补充说明后重新申请。');
-              showToast('已驳回申请');
-            }
-            render();
-          });
-        });
-
-        document.querySelectorAll('.revoke-app-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const app = state.editorApps.find((a) => a.id === btn.dataset.revokeApp);
-            if (!app) return;
-            app.status = 'REVOKED';
-            app.revokedBy = getCurrentUser().id;
-            app.revokedAt = nowStr();
-            const targetUser = state.users.find((u) => u.id === app.userId);
-            if (targetUser) {
-              targetUser.role = 'USER';
-              addNotice(targetUser.id, `你的编辑者资格已被「${getCurrentUser().nickname}」撤销，当前已恢复为普通用户身份。`);
-              showToast(`已撤销「${targetUser.nickname}」的编辑者授权`, 'warn');
-            }
-            render();
-          });
-        });
-
-        // Profile Tab events
-        const saveProfBtn = document.getElementById('saveProfileBtn');
-        if (saveProfBtn) {
-          saveProfBtn.addEventListener('click', () => {
-            const u = getCurrentUser();
-            const nick = (document.getElementById('profNickInput').value || '').trim();
-            const bio = (document.getElementById('profBioInput').value || '').trim();
-            if (!nick) return showToast('昵称不能为空', 'warn');
-            u.nickname = nick;
-            u.bio = bio;
-            showToast('个人资料已更新', 'success');
-            render();
-          });
-        }
-
-        const chPwdBtn = document.getElementById('openChangePwdBtn');
-        if (chPwdBtn) {
-          chPwdBtn.addEventListener('click', () => {
+            const id = btn.dataset.rejectId;
+            const item = appState.pendingList.find((x) => String(x.id) === id);
             openModal(`
-              <div class="flex items-center justify-between mb-4">
-                <h3 class="text-base font-bold text-slate-900">修改登录密码</h3>
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-slate-900">驳回词条：${esc(item ? item.title : '#' + id)}</h3>
                 <button id="closeModalX" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
               </div>
               <div class="space-y-3">
-                <input id="oldPwdInput" type="password" placeholder="当前密码" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
-                <input id="newPwdInput" type="password" placeholder="新密码（至少 6 位）" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
-                <input id="newPwdConfirm" type="password" placeholder="确认新密码" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
-                <div class="flex justify-end gap-2 pt-1">
-                  <button id="cancelPwdBtn" type="button" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg">取消</button>
-                  <button id="confirmPwdBtn" type="button" class="px-4 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">确认修改</button>
+                <label class="block text-xs font-medium text-slate-700">驳回原因 *（编辑者将在个人提交记录中看到）</label>
+                <textarea id="rejectReasonInput" rows="3" maxlength="500" placeholder="请说明驳回原因与修改建议..." class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"></textarea>
+                <div class="flex justify-end gap-2">
+                  <button id="cancelRejectBtn" type="button" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 rounded-lg">取消</button>
+                  <button id="confirmRejectBtn" type="button" class="px-4 py-1.5 text-xs font-medium bg-rose-600 text-white rounded-lg hover:bg-rose-700">确认驳回</button>
                 </div>
               </div>
             `);
             document.getElementById('closeModalX').addEventListener('click', closeModal);
-            document.getElementById('cancelPwdBtn').addEventListener('click', closeModal);
-            document.getElementById('confirmPwdBtn').addEventListener('click', () => {
-              const u = getCurrentUser();
-              const oldP = (document.getElementById('oldPwdInput').value || '').trim();
-              const newP = (document.getElementById('newPwdInput').value || '').trim();
-              const cfmP = (document.getElementById('newPwdConfirm').value || '').trim();
-              if (oldP !== u.password) return showToast('当前密码输入不正确', 'error');
-              if (newP.length < 6) return showToast('新密码长度至少 6 位', 'warn');
-              if (newP !== cfmP) return showToast('两次新密码不一致', 'warn');
-              u.password = newP;
-              closeModal();
-              showToast('密码已更新', 'success');
-              saveState();
+            document.getElementById('cancelRejectBtn').addEventListener('click', closeModal);
+            document.getElementById('confirmRejectBtn').addEventListener('click', async () => {
+              const confirmBtn = document.getElementById('confirmRejectBtn');
+              const reason = (document.getElementById('rejectReasonInput').value || '').trim();
+              if (!reason) {
+                showToast('请填写驳回原因', 'warn');
+                return;
+              }
+              confirmBtn.disabled = true;
+              try {
+                const updated = await apiFetch(`/api/articles/${encodeURIComponent(id)}/reject`, {
+                  method: 'POST',
+                  body: JSON.stringify({ reason })
+                });
+                closeModal();
+                showToast(`已驳回「${updated.title}」并保存原因`, 'info');
+                await loadPendingQueue();
+              } catch (err) {
+                showToast(err.message || '驳回失败', 'error');
+                closeModal();
+                await loadPendingQueue();
+              }
             });
           });
-        }
-
-        document.querySelectorAll('.fav-folder-tab').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            state.selectedFavFolder = btn.dataset.favFolder;
-            render();
-          });
         });
-
-        document.querySelectorAll('.edit-fav-btn').forEach((btn) => {
-          btn.addEventListener('click', () => openFavoriteModal(btn.dataset.editFav, false));
-        });
-
-        document.querySelectorAll('.unfav-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const uidCur = getCurrentUser().id;
-            state.favorites = state.favorites.filter((f) => !(f.userId === uidCur && f.entryId === btn.dataset.unfav));
-            showToast('已取消收藏');
-            render();
-          });
-        });
-
-        document.querySelectorAll('.del-hist-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const uidCur = getCurrentUser().id;
-            state.history = state.history.filter((h) => !(h.userId === uidCur && h.entryId === btn.dataset.delHist));
-            showToast('已删除该条浏览记录');
-            render();
-          });
-        });
-
-        const clearAllHistBtn = document.getElementById('clearAllHistoryBtn');
-        if (clearAllHistBtn) {
-          clearAllHistBtn.addEventListener('click', () => {
-            const uidCur = getCurrentUser().id;
-            state.history = state.history.filter((h) => h.userId !== uidCur);
-            showToast('已清空个人浏览历史');
-            render();
-          });
-        }
-
-        const subAppBtn = document.getElementById('submitEditorAppBtn');
-        if (subAppBtn) {
-          subAppBtn.addEventListener('click', () => {
-            const reason = (document.getElementById('appReasonInput').value || '').trim();
-            if (!reason) {
-              showToast('请填写申请理由', 'warn');
-              return;
-            }
-            state.editorApps.unshift({
-              id: uid('app'),
-              userId: getCurrentUser().id,
-              reason,
-              status: 'PENDING',
-              reviewerId: null,
-              reviewNote: '',
-              createdAt: nowStr()
-            });
-            showToast('申请已提交，等待管理员审批', 'success');
-            render();
-          });
-        }
-
-        document.querySelectorAll('.withdraw-app-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            state.editorApps = state.editorApps.filter((a) => a.id !== btn.dataset.withdrawApp);
-            showToast('已撤回申请');
-            render();
-          });
-        });
-
-        const markReadBtn = document.getElementById('markAllReadBtn');
-        if (markReadBtn) {
-          markReadBtn.addEventListener('click', () => {
-            const curId = getCurrentUser().id;
-            state.notifications.forEach((n) => {
-              if (n.userId === curId) n.read = true;
-            });
-            render();
-          });
-        }
       }
 
-      function rollbackToVersion(verId) {
-        const ver = state.versions.find((v) => v.id === verId);
-        if (!ver) return;
-        const entry = state.entries.find((e) => e.id === ver.entryId);
-        if (!entry) return;
-        entry.title = ver.snapshot.title;
-        entry.summary = ver.snapshot.summary;
-        entry.infobox = JSON.parse(JSON.stringify(ver.snapshot.infobox || {}));
-        entry.sections = JSON.parse(JSON.stringify(ver.snapshot.sections || []));
-        entry.updatedAt = nowStr();
-        showToast(`已将「${entry.title}」回退至版本 v${ver.versionNo}`, 'success');
-        render();
-      }
-
-      /* ---------------- STATIC SHELL EVENTS & SEARCH DROPDOWN ---------------- */
+      /* ---------------- STATIC SHELL EVENTS & SEARCH DIALOG ---------------- */
       document.getElementById('brandHomeBtn').addEventListener('click', () => {
-        state.activeTab = 'browse';
-        state.selectedCategoryId = 'ALL';
-        state.searchQuery = '';
         document.getElementById('globalSearchInput').value = '';
-        render();
+        appState.activeArticleId = null;
+        switchTab('browse');
       });
 
       document.querySelectorAll('.nav-tab').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.activeTab = btn.dataset.tab;
-          render();
-        });
-      });
-
-      document.getElementById('resetDemoBtn').addEventListener('click', () => {
-        state = createInitialState();
-        document.getElementById('globalSearchInput').value = '';
-        showToast('已重置为初始演示数据', 'success');
-        render();
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
       const searchInput = document.getElementById('globalSearchInput');
@@ -3137,7 +964,7 @@
         if (!searchDialog.open) searchDialog.showModal();
 
         try {
-          const response = await fetch(path, { signal: request.signal });
+          const response = await fetch(path, { signal: request.signal, credentials: 'same-origin' });
           if (request.signal.aborted) return;
           if (response.status === 404) {
             searchStatus.textContent = '这条词条已不可查看。';
@@ -3160,7 +987,6 @@
           return;
         }
         searchInput.value = keyword;
-        pushSearchHistory(keyword);
         showDatabaseResult('/api/articles?q=' + encodeURIComponent(keyword), '正在查询…', articles => {
           searchStatus.textContent = articles.length
             ? '“' + keyword + '”找到 ' + articles.length + ' 条结果'
@@ -3204,8 +1030,22 @@
         if (e.target.id === 'modalBackdrop') closeModal();
       });
 
-      // Boot
-      render();
+      // Boot: 先向服务端同步真实身份与已发布词条
+      (async function boot() {
+        await refreshAuth();
+        if (appState.user.role === 'REVIEWER') {
+          try {
+            const pending = await apiFetch('/api/articles/pending');
+            appState.pendingList = Array.isArray(pending) ? pending : [];
+          } catch {}
+        }
+        const urlId = new URLSearchParams(window.location.search).get('id');
+        if (urlId && /^\d+$/.test(urlId)) {
+          await loadPublishedList(Number(urlId));
+        } else {
+          await loadPublishedList();
+        }
+      })();
     })();
   </script>
 </body>
