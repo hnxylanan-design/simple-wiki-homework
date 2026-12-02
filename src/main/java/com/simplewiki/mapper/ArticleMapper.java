@@ -13,6 +13,7 @@ public interface ArticleMapper extends BaseMapper<ArticleEntity> {
             <script>
             SELECT * FROM articles
             <where>
+                merged_into IS NULL AND
                 <choose>
                     <when test='status == "OFFLINE"'>is_deleted = 1</when>
                     <when test='status != ""'>is_deleted = 0 AND status = #{status}</when>
@@ -43,6 +44,12 @@ public interface ArticleMapper extends BaseMapper<ArticleEntity> {
             WHERE id = #{id} AND status = 'DRAFT' AND is_deleted = 0
             """)
     void saveDraft(@Param("id") long id, @Param("change") ArticleEntity change);
+
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM articles WHERE category_id = #{id}
+                AND (is_deleted = 0 OR (is_deleted = 1 AND status IN ('PENDING', 'PUBLISHED'))))
+            """)
+    boolean referencesCategory(long id);
 
     // 1 表示审核员下架，2 表示作者撤回。两者都由普通查询的 is_deleted = 0 排除。
     @Update("""

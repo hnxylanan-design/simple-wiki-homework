@@ -8,6 +8,7 @@ import com.simplewiki.common.BusinessException;
 import com.simplewiki.common.PageResult;
 import com.simplewiki.common.InputText;
 import com.simplewiki.mapper.ActivityMapper;
+import com.simplewiki.mapper.MaintenanceMapper;
 import com.simplewiki.service.ActivityService;
 import com.simplewiki.entity.EditorApplication;
 import com.simplewiki.entity.EditorApplicationStatus;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EditorApplicationServiceImpl implements EditorApplicationService {
     private final EditorApplicationMapper applications;
     private final ActivityMapper activity;
+    private final MaintenanceMapper maintenance;
 
     @Override
     public List<EditorApplicationVO> mine(UserSession user) {
@@ -126,6 +128,7 @@ public class EditorApplicationServiceImpl implements EditorApplicationService {
                 .set(EditorApplication::getReviewNote, note)
                 .set(EditorApplication::getReviewedAt, LocalDateTime.now()));
         activity.notifyUser(username, "编辑者资格已撤销：" + note, "QUALIFICATION", null);
+        maintenance.log("EDITOR_REVOKE", reviewer.username(), "撤销 " + username + " 的编辑资格：" + note);
     }
 
     @Override

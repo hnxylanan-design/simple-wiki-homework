@@ -62,10 +62,10 @@ function submitLogin() {
       credentials.password = '';
       appState.loginVisible = false;
       ElMessage.success('登录成功');
-      const requiredRole = { edit: 'EDITOR', submissions: 'EDITOR', review: 'REVIEWER', 'review-reports': 'REVIEWER', 'review-qualifications': 'REVIEWER' }[route.name];
+      const requiredRole = { edit: 'EDITOR', submissions: 'EDITOR', review: 'REVIEWER', 'review-reports': 'REVIEWER', 'review-qualifications': 'REVIEWER', admin: 'ADMIN', 'admin-merge': 'ADMIN', 'admin-logs': 'ADMIN' }[route.name];
       if (requiredRole && identity.role !== requiredRole) {
-        const destination = appState.isEditor ? 'edit' : appState.isReviewer ? 'review' : 'browse';
-        const label = { edit: '创作中心', review: '审核管理', browse: '首页' }[destination];
+        const destination = appState.isAdmin ? 'admin' : appState.isEditor ? 'edit' : appState.isReviewer ? 'review' : 'browse';
+        const label = { edit: '创作中心', review: '审核工作台', admin: '后台维护', browse: '首页' }[destination];
         ElMessage.info(`当前账号无法进入此页面，已为你打开${label}`);
         await router.replace({ name: destination });
       }

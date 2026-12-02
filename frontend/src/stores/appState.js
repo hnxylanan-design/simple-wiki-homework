@@ -32,8 +32,9 @@ export const appState = reactive({
     category: false
   },
   isEditor: computed(() => appState.user.role === 'EDITOR'),
+  isAdmin: computed(() => appState.user.role === 'ADMIN'),
   isReviewer: computed(() => appState.user.role === 'REVIEWER'),
-  roleLabel: computed(() => ({ EDITOR: '编辑者', REVIEWER: '审核员', USER: '普通用户', GUEST: '游客' }[appState.user.role]))
+  roleLabel: computed(() => ({ EDITOR: '编辑者', REVIEWER: '审核员', ADMIN: '管理员', USER: '普通用户', GUEST: '游客' }[appState.user.role]))
 });
 
 let identityVersion = 0;

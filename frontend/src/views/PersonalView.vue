@@ -13,12 +13,15 @@
           </RouterLink>
         </nav>
       </aside>
-      <main class="personal-content" :key="`${appState.user.username}:${section}`">
-        <PersonalFavorites v-if="section === 'favorites'" />
+      <div class="personal-content" :key="`${appState.user.username}:${section}`">
+        <template v-if="section === 'favorites'">
+          <PersonalQualification v-if="appState.user.role === 'USER'" compact />
+          <PersonalFavorites />
+        </template>
         <PersonalQualification v-else-if="section === 'qualification'" />
         <PersonalProfile v-else-if="section === 'profile'" />
         <PersonalActivity v-else :mode="section" />
-      </main>
+      </div>
     </div>
   </section>
 </template>
@@ -46,7 +49,7 @@ watch(() => appState.sessionVersion, refreshUnread, { immediate: true });
 <style scoped>
 .personal-workspace { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 3fr); gap: clamp(16px, 4vw, 42px); }
 aside { border-right: 1px solid var(--rule); padding: 0 15px 10px 0; }
-aside h1 { margin-bottom: 6px; overflow-wrap: anywhere; }
+aside h1 { margin-bottom: 6px; font-size: clamp(23px, 3vw, 29px); overflow-wrap: anywhere; }
 nav { display: grid; gap: 3px; margin-top: 15px; }
 nav a { border-left: 3px solid transparent; border-radius: 3px; padding: 7px 9px; }
 nav .active { background: var(--accent-pale); border-left-color: var(--accent); }

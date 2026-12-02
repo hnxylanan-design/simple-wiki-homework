@@ -4,6 +4,7 @@ import ArticleView from '@/views/ArticleView.vue';
 import EditView from '@/views/EditView.vue';
 import SubmissionsView from '@/views/SubmissionsView.vue';
 import ReviewView from '@/views/ReviewView.vue';
+import AdminView from '@/views/AdminView.vue';
 import RegisterView from '@/views/RegisterView.vue';
 import PersonalView from '@/views/PersonalView.vue';
 import ReviewReportsView from '@/views/ReviewReportsView.vue';
@@ -23,6 +24,9 @@ const routes = [
   { path: '/me', name: 'personal', component: PersonalView, meta: { title: '个人中心', workspace: '个人中心' } },
   { path: '/review/reports', name: 'review-reports', component: ReviewReportsView, meta: { title: '纠错举报', workspace: '审核工作台' } },
   { path: '/review/qualifications', name: 'review-qualifications', component: ReviewApplicationsView, meta: { title: '资格审批', workspace: '审核工作台' } },
+  { path: '/admin', name: 'admin', component: AdminView, meta: { title: '分类与归类', workspace: '后台维护' } },
+  { path: '/admin/merge', name: 'admin-merge', component: AdminView, meta: { title: '合并与回退', workspace: '后台维护' } },
+  { path: '/admin/logs', name: 'admin-logs', component: AdminView, meta: { title: '维护记录', workspace: '后台维护' } },
   { path: '/:pathMatch(.*)*', redirect: { name: 'browse' } }
 ];
 

@@ -1,6 +1,6 @@
 # 简易百科词条管理系统
 
-软件工程课程作业。游客检索已发布词条，编辑者投稿和重提，审核员发布、驳回、下架并维护分类。首页由 Spring Boot 提供，通过同源 Axios 请求读写 MySQL。
+软件工程课程作业。游客可搜索、阅读和对比历史版本。注册后可评论、收藏、反馈问题并申请编辑资格。编辑者投稿和修订，审核员审核与反馈，管理员维护分类、合并和回退。Spring Boot 托管 Vue 页面，同源接口读写 MySQL。
 
 ## 技术栈
 
@@ -57,49 +57,49 @@
 
 ## 数据库准备
 
-> [!NOTE]
-> 仓库 `database/` 目录下已经附带了建表脚本与全部基础测试数据（包括 `demo-data.sql`、`004_demo_workflow_data.sql` 以及已提前采集好的 `007_crawled_articles.sql` 共 18 篇百科词条）。**组员克隆仓库后无需重新运行爬虫或连接维基百科**，只需按下列步骤把 SQL 脚本导入各自本机的 MySQL 即可使用这些数据。
+结构迁移由数据库管理员执行。所有脚本默认操作 `simple_wiki`，使用 MySQL 8.0。运行前建议为实际使用的数据库备份，并在升级期间暂停写入。
 
-**从零建库（首次搭建）**：使用 MySQL 管理员账号（如 `root`）按顺序执行。
+| 现有数据库状态 | 执行脚本 |
+| --- | --- |
+| 全新数据库 | `001_articles.sql` → `002_articles_workflow.sql` → `005_course_upgrade.sql`，之后执行下面三项新增结构迁移 |
+| 已完成旧版结构（含 005） | `008_article_versions.sql` → `010_accounts_and_governance.sql` → `012_maintenance.sql` |
+| 未完成 005 的旧库 | 先补上缺少的旧结构（`001`、`002`、`005`），再执行三项新增结构迁移 |
 
-| 顺序 | 脚本或操作 | 用途 |
-| --- | --- | --- |
-| 1 | `database/001_articles.sql` → `database/002_articles_workflow.sql` → `database/005_course_upgrade.sql` | 创建 `simple_wiki` 库、三张业务表、审核字段及 5 个默认分类。`002` 和 `005` 仅执行一次，勿重复运行 |
-| 2 | 创建应用账号 `'wiki'@'127.0.0.1'`，执行 `database/006_wiki_privileges_v2.sql` | 为 `users`、`categories`、`articles` 三张表授予 `SELECT, INSERT, UPDATE`。MySQL 8.0 不能靠 `GRANT` 自动建号，需先用 `CREATE USER` 建号，且主机须与 `006` 脚本一致 |
-| 3 | `database/demo-data.sql` → `database/004_demo_workflow_data.sql` → `database/007_crawled_articles.sql` | 推荐导入，提供 24 条基础测试词条（含 1 条基础样例、5 条流转样例、18 条已采集的维基百科词条）。支持重复导入不插重，`007` 须在 `005` 之后执行 |
+`002`、`005`、`008`、`010`、`012` 各执行一次。旧词条的 ID、slug、状态与内容会保留，已发布词条会登记为 v1。建好结构后执行权限脚本 `006`、`009`、`011`、`013`。它们可重复执行，默认账号为 `'wiki'@'127.0.0.1'`。如组员的账号主机为 `localhost` 或 `%`，先同步修改这几个权限文件中的主机名。
 
-> `database/003_wiki_privileges.sql` 为阶段一旧版单表授权脚本（默认主机为 `localhost`），从零建库时直接执行步骤 2 的 `006_wiki_privileges_v2.sql` 即可，无需再执行 `003`。
+### 首次搭建
 
-**方式一：命令行一键导入（macOS / Linux，在仓库根目录执行，按提示输入 `root` 密码）**
+在仓库根目录使用数据库管理员账号导入。演示数据可选，包内附带采集结果，无需联网重抓。
 
 ```bash
-# 1. 建库建表并导入全部基础测试数据（不含 003）
-cat database/001_articles.sql \
-    database/002_articles_workflow.sql \
-    database/005_course_upgrade.sql \
-    database/demo-data.sql \
-    database/004_demo_workflow_data.sql \
-    database/007_crawled_articles.sql \
+cat database/001_articles.sql database/002_articles_workflow.sql database/005_course_upgrade.sql \
+    database/demo-data.sql database/004_demo_workflow_data.sql database/007_crawled_articles.sql \
+    database/008_article_versions.sql database/010_accounts_and_governance.sql database/012_maintenance.sql \
   | mysql -u root -p --default-character-set=utf8mb4 --binary-mode
-
-# 2. 创建 wiki 账号并授权（把下面的 '你的wiki密码' 替换为自定义密码）
-mysql -u root -p -e "CREATE USER IF NOT EXISTS 'wiki'@'127.0.0.1' IDENTIFIED BY '你的wiki密码'; FLUSH PRIVILEGES;"
-mysql -u root -p < database/006_wiki_privileges_v2.sql
 ```
 
-**方式二：使用 MySQL Workbench 图形化导入（Windows / macOS 通用）**
+用管理员在 MySQL 中创建 `wiki` 账号。将示例密码换成自定义密码，并用下方命令授权。
 
-1. 用 `root` 连接本机 MySQL，按上表第 1 步顺序打开并执行 `001` → `002` → `005`。
-2. 在查询窗口执行建账号语句（或通过 Workbench 的“用户和权限”创建 `wiki`，Host 填 `127.0.0.1`）：
-   ```sql
-   CREATE USER IF NOT EXISTS 'wiki'@'127.0.0.1' IDENTIFIED BY '你的wiki密码';
-   FLUSH PRIVILEGES;
-   ```
-   （若账号 Host 填的是 `localhost` 或 `%`，请同步修改 `database/006_wiki_privileges_v2.sql` 中的主机名后再执行。）
-3. 打开并执行 `database/006_wiki_privileges_v2.sql`。
-4. 依次打开并执行 `demo-data.sql` → `004_demo_workflow_data.sql` → `007_crawled_articles.sql`。
+```sql
+CREATE USER IF NOT EXISTS 'wiki'@'127.0.0.1' IDENTIFIED BY '你的wiki密码';
+```
 
-**升级现有库**：从第一个尚未执行的结构迁移继续。仅完成 `001` 的库先补 `002`；已完成 `001`～`004` 的库从 `005` 开始（再执行 `006` 补齐三表权限）；已通过阶段一连库验收的库可直接按需导入 `007`。
+```bash
+cat database/006_wiki_privileges_v2.sql database/009_article_version_privileges.sql \
+    database/011_account_governance_privileges.sql database/013_maintenance_privileges.sql \
+  | mysql -u root -p
+```
+
+### 升级已有数据库
+
+核对旧库已完成 005 后，只执行新增的三项结构迁移，再运行上面的授权命令。原数据继续使用。演示数据文件无需重跑。
+
+```bash
+cat database/008_article_versions.sql database/010_accounts_and_governance.sql database/012_maintenance.sql \
+  | mysql -u root -p --default-character-set=utf8mb4 --binary-mode
+```
+
+Windows 用户可以在 MySQL Workbench 使用同样的顺序打开并执行 SQL 文件。阶段一旧版权限文件 `003` 已由 `006` 接替。
 
 ## 采集维基百科演示数据（可选）
 
@@ -154,16 +154,20 @@ npm run dev      # 启动 Vite 热更新开发服务器（http://127.0.0.1:5173/
 npm run build    # 将打包结果输出到 src/main/resources/static/ 供 Spring Boot 直接托管
 ```
 
-启动时会补齐演示用户。登录框的快捷按钮填入账号和密码，再点“登录”。`editor01`、`editor02` 是编辑者，`reviewer01` 是审核员，初始密码均为 `123456`。用户表保存 BCrypt 哈希，登录身份由服务端会话维护。
+启动时会补齐演示用户。登录框的快捷按钮会填入账号和密码。`editor01`、`editor02` 是编辑者，`reviewer01` 是审核员，初始密码均为 `123456`。普通账户可直接注册。需要演示后台维护时，首次启动前设定至少 8 个字符的 `WIKI_ADMIN_PASSWORD`，系统会创建 `admin01`。此变量用于首次创建，后续可在个人中心修改管理员密码。IDEA 和 Windows 可用与 `WIKI_DB_PASSWORD` 相同的方式设置环境变量。
 
-## 前后端联调验收
+## 演示与验收
 
-1. **响应格式与公开浏览。** 游客打开首页，按关键词和分类筛选，按回车检索，切换页码及每页条数，再点重置。开发者工具 Network 中检查 `GET /api/articles/page` 返回 HTTP 200，JSON 的 `code=200`，列表在 `data.records`，分页信息在 `data.total/size/current/pages`。检查控制台和本地静态资源加载情况。
-2. **详情与来源。** 打开已发布词条，复制详情页地址在新窗口打开同一正文，旧的 `/?id=词条编号` 仍可打开。导入 007 后选择“百科采集”记录，核对分类、摘要、全文和原文外链。用不存在的编号验证 404 提示。
-3. **投稿与隔离。** 用 editor01 尝试空表单，再提交有效词条。检查 HTTP 201、`code=201`、`data.status=PENDING`，本人列表出现新记录。用 editor02 登录验证看不到该记录；在独立游客窗口直接查看该编号应返回 404。
-4. **驳回与重提。** 用 reviewer01 查看待审角标、队列和全文，验证空驳回原因被阻止，再填写原因并驳回。editor01 应能看到驳回原因、审核员和时间。点击“修改并重提”后修改并提交，产生新编号，原记录保留。
-5. **发布与下架。** 审核通过新记录，角标和队列同步刷新，游客能搜索并打开。用审核员会话再次对同一编号调用 approve 应返回 409。然后在审核队列的“已发布”列表点“下架”，先取消一次再确认，验证游客详情返回 404。后端也允许对待审编号直接调用 offline。
-6. **分类。** 审核员新建分类并设置排序值，验证公开筛选和投稿下拉更新。修改名称和排序后核对公开筛选；重复名称返回 409；删除无引用分类后列表移除。尝试删除仍被有效词条引用的分类应返回 409。
-7. **鉴权与持久化。** 游客进入受限视图应得到登录提示，直接调用 mine 或 pending 返回 401；编辑者调用审核或分类写接口返回 403。退出后刷新确认游客身份。重启应用，检查已发布词条、本人提交及审核结果仍在，服务端日志包含方法、用户名、耗时和状态。
+1. **检索与修订。** 首页按标题或摘要搜索，切换分类、翻页并重置。用旧分享链接 `/?id=词条编号` 打开已有词条。编辑者点击「发起修订」，修改正文并填写修改说明，保存草稿后可从「我的投稿」继续，再提交审核。审核员在「词条审核」点词条标题看差异，可填写理由驳回或通过。游客可在同一地址看到发布后的新版，并在「历史版本」里比较。
+2. **账号与治理。** 注册普通账号，在「个人中心 → 编辑者资格」提交申请。另开独立会话用审核员审批。回到申请人会话点「刷新进度」或重新访问，进入创作中心提交修订，再用审核员发布。浏览词条时也可收藏、发评论、点赞或提交「纠错 / 举报」。审核员在「纠错举报」填写处理反馈。提交人的「站内通知」和「纠错与举报」会显示结果。
+3. **后台维护。** 用 `admin01` 新增父子分类，在「分类与归类」勾选词条并改分类。「合并与回退」先选对象并查看影响，再确认操作。旧词条地址跳转到主词条，来源正文可在主词条的「历史版本 → 归档」查看。回退后的内容以新版本发布，原版本仍可比较。维护记录列明操作、人员与时间。
 
-页面与组件的维护入口见 [前端页面与组件](docs/frontend-ui.md)。完整路由、请求字段与错误语义见 [API 与数据库约定](docs/api-and-db.md)。
+自动验收脚本需要 Python 3，并会在连接的**演示数据库**写入测试词条、账户和审核记录。为脚本设置演示管理员密码后，在项目根目录运行下列命令。用 `--origin` 可指定其他端口，`--through 1` 或 `--through 2` 可只跑前面阶段。
+
+```bash
+python3 scripts/verify_workflows.py --origin http://127.0.0.1:8080
+```
+
+修改代码后先运行 `npm --prefix frontend run build`，再用 JDK 17 运行 `./mvnw package`（Windows 使用 `.\mvnw.cmd package`）。静态产物按仓库约定随源码提交。
+
+页面入口与布局见 [前端页面与组件](docs/frontend-ui.md)。接口、数据和版本规则见 [API 与数据库约定](docs/api-and-db.md)。

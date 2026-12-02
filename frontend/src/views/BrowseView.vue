@@ -12,9 +12,13 @@
 
     <div class="filter-bar categories" aria-label="按分类筛选">
       <button class="filter-button" :aria-pressed="!categoryId" @click="selectCategory(null)">全部</button>
-      <button v-for="item in appState.categories" :key="item.id" class="filter-button" :aria-pressed="categoryId === item.id" @click="selectCategory(item.id)">
+      <button v-for="item in rootCategories" :key="item.id" class="filter-button" :aria-pressed="activeRoot === item.id" @click="selectCategory(item.id)">
         {{ item.name }}
       </button>
+      <el-select v-if="branchCategories.length" :model-value="categoryId" aria-label="筛选子分类" @change="selectCategory">
+        <el-option :label="`全部${categoryLabel(appState.categories, activeRoot)}`" :value="activeRoot" />
+        <el-option v-for="item in branchCategories" :key="item.id" :label="categoryLabel(appState.categories, item.id)" :value="item.id" />
+      </el-select>
     </div>
 
     <div class="results-heading">
@@ -43,7 +47,7 @@
         </li>
       </ul>
       <el-empty v-else-if="!page.loading" :description="queryText ? `未找到与「${queryText}」相关的词条` : '没有找到符合条件的词条'" :image-size="82">
-        <p v-if="categoryId" class="meta">当前分类：{{ appState.categories.find((item) => item.id === categoryId)?.name }}</p>
+        <p v-if="categoryId" class="meta">当前分类：{{ categoryLabel(appState.categories, categoryId) }}</p>
         <el-button v-if="categoryId || queryText" type="primary" @click="resetFilters">重置搜索与分类</el-button>
       </el-empty>
     </div>
@@ -58,6 +62,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ArrowRight, Search } from '@element-plus/icons-vue';
 import { fetchPublicPage } from '@/api/article';
 import WikiPager from '@/components/WikiPager.vue';
+import { categoryLabel, categoryTrail } from '@/utils/categories';
 import { usePagedList } from '@/composables/usePagedList';
 import { appState, takeArticleOffline } from '@/stores/appState';
 
@@ -66,6 +71,10 @@ const router = useRouter();
 const keyword = ref('');
 const queryText = computed(() => typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 100) : '');
 const categoryId = computed(() => positiveInteger(route.query.category, null));
+const rootCategories = computed(() => appState.categories.filter((item) => !item.parentId));
+const activeRoot = computed(() => categoryTrail(appState.categories, categoryId.value)[0]?.id);
+const branchCategories = computed(() => activeRoot.value ? appState.categories.filter(({ id, parentId }) =>
+  parentId && categoryTrail(appState.categories, id)[0]?.id === activeRoot.value) : []);
 const currentPage = computed(() => positiveInteger(route.query.page, 1));
 const pageSize = computed(() => {
   const size = positiveInteger(route.query.size, 10);
@@ -130,6 +139,7 @@ watch([queryText, () => route.query.category, currentPage, pageSize, () => appSt
 
 <style scoped>
 .search-hint { margin-top: 7px; }
+.categories .el-select { width: min(100%, 280px); }
 .search-panel { padding: 20px clamp(16px, 4vw, 46px) 22px; border-radius: 6px; background: #f1ede4; }
 .search-panel h1 { font-size: clamp(24px, 3.2vw, 32px); margin-bottom: 13px; }
 .search-form { display: flex; }

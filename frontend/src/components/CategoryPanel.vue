@@ -1,25 +1,27 @@
 <template>
-  <aside class="category-panel" aria-labelledby="category-panel">
+  <section class="category-panel" aria-labelledby="category-panel">
     <header class="section-head">
       <h2 id="category-panel" tabindex="-1" class="serif-heading">分类维护</h2>
-      <el-button plain type="primary" :icon="Plus" :disabled="appState.busy.category" @click="edit()">新增分类</el-button>
+      <el-button plain type="primary" :icon="Plus" :disabled="appState.busy.category" @click="edit()">新增一级分类</el-button>
     </header>
-    <ul class="rule-list category-list">
-      <li v-for="row in appState.categories" :key="row.id">
-        <div>
+    <el-tree :data="tree" node-key="id" :props="{ label: 'name' }" highlight-current default-expand-all
+      :expand-on-click-node="false" @node-click="(row) => emit('select', row.id)">
+      <template #default="{ data: row }">
+        <div class="category-node">
           <strong>{{ row.name }}</strong>
-          <p class="meta">排序 {{ row.sortOrder }}</p>
+          <div class="row-actions">
+            <el-button link type="primary" :disabled="appState.busy.category" @click.stop="edit(null, row)">子类</el-button>
+            <el-button link type="primary" :disabled="appState.busy.category" @click.stop="edit(row)">编辑</el-button>
+            <el-button link type="danger" :disabled="appState.busy.category" @click.stop="remove(row)">删除</el-button>
+          </div>
         </div>
-        <div class="row-actions">
-          <el-button link type="primary" :disabled="appState.busy.category" @click="edit(row)">编辑</el-button>
-          <el-button link type="danger" :disabled="appState.busy.category" @click="remove(row)">删除</el-button>
-        </div>
-      </li>
-    </ul>
+      </template>
+    </el-tree>
+    <el-button v-if="appState.categories.length" link type="primary" @click="emit('select', null)">查看全部分类的词条</el-button>
     <p v-if="!appState.categories.length" class="meta category-empty">暂无分类</p>
 
     <el-form v-if="editing" ref="form" class="category-form" :model="fields" :rules="rules" label-position="top" @submit.prevent="save">
-      <h3 class="serif-heading">{{ editId === null ? '新增分类' : `编辑分类：${originalName}` }}</h3>
+      <h3 class="serif-heading">{{ editId === null ? (parentName ? `给「${parentName}」新增子类` : '新增一级分类') : `编辑分类：${originalName}` }}</h3>
       <el-form-item label="分类名称" prop="name">
         <el-input ref="nameInput" v-model="fields.name" maxlength="64" placeholder="输入分类名称" />
       </el-form-item>
@@ -32,30 +34,34 @@
         <el-button :disabled="appState.busy.category" @click="editing = false">取消</el-button>
       </div>
     </el-form>
-  </aside>
+  </section>
 </template>
 
 <script setup>
-import { nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import { createCategory, deleteCategory, updateCategory } from '@/api/category';
 import { appState, loadCategories } from '@/stores/appState';
+import { categoryTree } from '@/utils/categories';
 import { confirmAction, requiredText, runGuarded } from '@/utils/validation';
 
-const emit = defineEmits(['changed']);
+const emit = defineEmits(['changed', 'select']);
 const form = ref(null);
 const nameInput = ref(null);
 const editing = ref(false);
 const editId = ref(null);
 const originalName = ref('');
-const fields = reactive({ name: '', sortOrder: undefined });
+const parentName = ref('');
+const tree = computed(() => categoryTree(appState.categories));
+const fields = reactive({ name: '', sortOrder: undefined, parentId: null });
 const rules = { name: requiredText('分类名称', 64) };
 
-async function edit(row) {
+async function edit(row, parent) {
   editId.value = row?.id ?? null;
   originalName.value = row?.name ?? '';
-  Object.assign(fields, { name: originalName.value, sortOrder: row?.sortOrder });
+  parentName.value = parent?.name || '';
+  Object.assign(fields, { name: originalName.value, sortOrder: row?.sortOrder, parentId: row?.parentId || parent?.id || null });
   editing.value = true;
   await nextTick();
   form.value?.clearValidate();
@@ -90,15 +96,16 @@ function remove(row) {
 </script>
 
 <style scoped>
-.category-panel { min-width: 0; padding-left: clamp(15px, 2.4vw, 26px); border-left: 1px solid var(--rule); }
+.category-panel { min-width: 0; padding-right: 15px; border-right: 1px solid var(--rule); }
 .category-panel .section-head { margin-bottom: 14px; }
-.category-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-block: 12px; }
-.category-list strong { font-weight: 600; overflow-wrap: anywhere; }
-.category-list .row-actions { flex: 0 0 auto; }
+.category-node { min-width: 0; flex: 1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 2px 7px; padding-right: 6px; }
+.category-node strong { overflow-wrap: anywhere; white-space: normal; }
+.el-tree { background: transparent; }
+.el-tree :deep(.el-tree-node__content) { min-height: 36px; height: auto; }
 .category-form, .category-empty { margin-top: 14px; }
 .category-form h3 { margin-bottom: 10px; overflow-wrap: anywhere; }
 .category-sort-hint { flex-basis: 100%; line-height: 1.5; margin-top: 4px; }
 @media (max-width: 770px) {
-  .category-panel { padding-left: 0; border-left: none; }
+  .category-panel { padding: 0 0 15px; border: 0; border-bottom: 1px solid var(--rule); }
 }
 </style>

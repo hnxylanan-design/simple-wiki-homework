@@ -5,12 +5,12 @@ export function fetchCategories() {
   return request.get('/api/categories');
 }
 
-/** 审核员新建分类。 */
+/** 管理员新建分类。 */
 export function createCategory(payload) {
   return request.post('/api/categories', payload);
 }
 
-/** 审核员逻辑删除未被有效词条引用的分类。 */
+/** 管理员逻辑删除未被有效词条引用的分类。 */
 export function deleteCategory(id) {
   return request.post(`/api/categories/${id}/delete`);
 }

@@ -1,9 +1,11 @@
 """Exercise the deployed wiki with independent cookie sessions on a demo database."""
 import argparse
 import json
+import os
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from http.cookiejar import CookieJar
 
 
@@ -181,14 +183,94 @@ def phase_two(origin, article_id):
     return article_id
 
 
+def phase_three(origin, article_id, admin_password):
+    admin, guest, editor, reviewer = (Client(origin) for _ in range(4))
+    assert admin.login("admin01", admin_password)["role"] == "ADMIN"
+    editor.login("editor01")
+    reviewer.login("reviewer01")
+    reviewer.call("/api/categories", {"name": "越权分类"}, status=403)
+    editor.call("/api/maintenance/operations", status=403)
+    guest.call("/api/maintenance/operations", status=401)
+    stamp = str(time.time_ns())
+
+    root = admin.call("/api/categories", {"name": "验收父分类 " + stamp})
+    leaf = admin.call("/api/categories", {"name": "验收子分类 " + stamp, "parentId": root["id"]})
+    leaf = admin.call(f"/api/categories/{leaf['id']}", {"name": "已修改子类 " + stamp}, method="PUT")
+    assert leaf["parentId"] == root["id"]
+    admin.call(f"/api/categories/{root['id']}/delete", method="POST", status=409)
+    unused = admin.call("/api/categories", {"name": "空白分类 " + stamp, "parentId": root["id"]})
+    admin.call(f"/api/categories/{unused['id']}/delete", method="POST")
+    assert unused["id"] not in [row["id"] for row in guest.call("/api/categories")]
+    endpoint = f"/api/articles/{article_id}"
+
+    def publish(title, body, aliases=""):
+        row = editor.call("/api/articles", {"title": title, "categoryId": 1, "summary": "阶段三验收摘要",
+                          "body": body, "aliases": aliases}, status=201)
+        reviewer.call(f"/api/articles/{row['id']}/approve", method="POST")
+        return row
+
+    duplicate = publish("待合并词条 " + stamp, "保留此归档词条的正文", "来源旧别名")
+    old_id = duplicate["id"]
+    ref = publish("引用词条 " + stamp, f"站内引用 [{duplicate['title']}](#/article/{old_id})")
+    ref_endpoint = f"/api/articles/{ref['id']}"
+    editor.call(f"/api/me/favorites/{old_id}", method="POST")
+    editor.call(f"/api/me/favorites/{old_id}", {"note": "合并前的收藏备注"}, method="PUT")
+    editor.call(f"/api/articles/{old_id}/comments", {"content": "合并前的讨论"})
+    reclass = "/api/maintenance/categorize"
+    admin.call(reclass, {"articleIds": [article_id, old_id], "categoryId": leaf["id"]})
+    assert guest.call(endpoint)["categoryId"] == leaf["id"]
+    assert guest.call(f"/api/articles/page?categoryId={root['id']}&size=10")["total"] == 2
+    admin.call(f"/api/categories/{leaf['id']}/delete", method="POST", status=409)
+    before_merge = guest.call(endpoint)
+    link = f"/api/maintenance/merge/preview?sourceId={old_id}&targetId={article_id}"
+    preview = admin.call(link)
+    assert preview["source"]["id"] == old_id and preview["target"]["id"] == article_id
+    assert preview["references"] == preview["favoriteUsers"] == preview["discussionComments"] == 1
+    merge = "/api/maintenance/merge"
+    payload = {"sourceId": old_id, "targetId": article_id,
+               "sourceVersion": preview["source"]["version"], "targetVersion": preview["target"]["version"]}
+    admin.call(merge, {**payload, "targetVersion": 1}, status=409)
+    admin.call(merge, payload)
+    assert guest.call(f"/api/articles/{old_id}")["id"] == article_id
+    assert guest.call(f"/api/articles/page?q={quote(duplicate['title'])}")["total"] == 0
+    assert str(old_id) in guest.call(ref_endpoint)["body"]
+    assert any(row["id"] == old_id for row in guest.call(endpoint + "/archives"))
+    assert guest.call(f"/api/articles/{old_id}/versions/1")["body"] == "保留此归档词条的正文"
+    assert guest.call(endpoint + "/comments")["records"][0]["content"] == "合并前的讨论"
+    assert editor.call("/api/me/favorites")["records"][0]["note"] == "合并前的收藏备注"
+    merged = guest.call(endpoint)
+    assert duplicate["title"] in merged["aliases"] and "来源旧别名" in merged["aliases"]
+
+    rollback = f"/api/maintenance/articles/{article_id}/rollback"
+    ready = admin.call(rollback + "/preview?version=1")
+    assert ready["article"]["version"] == merged["version"] and ready["newVersion"] == merged["version"] + 1
+    admin.call(rollback, {"version": 1, "currentVersion": before_merge["version"]}, status=409)
+    admin.call(rollback, {"version": 1, "currentVersion": merged["version"]})
+    recovered = guest.call(endpoint)
+    assert recovered["version"] == ready["newVersion"] and recovered["categoryId"] == leaf["id"]
+    assert recovered["body"] == guest.call(endpoint + "/versions/1")["body"]
+    assert guest.call(endpoint + f"/versions/{merged['version']}")["body"] == merged["body"]
+    assert "来源旧别名" in recovered["aliases"] and guest.call(f"/api/articles/{old_id}")["id"] == article_id
+    history = admin.call("/api/maintenance/operations?size=50")
+    operations = {row["operation"] for row in history["records"] if row["actor"] == "admin01"}
+    assert {"CATEGORY_CREATE", "CATEGORY_UPDATE", "CATEGORY_DELETE", "ARTICLE_CATEGORIZE",
+            "ARTICLE_MERGE", "ARTICLE_ROLLBACK"} <= operations
+    print("通过 阶段三，管理员权限、分类树与批量归类、合并预览、旧链与归档保留、回退和审计记录")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:8080")
-    parser.add_argument("--through", type=int, choices=(1, 2), default=2)
+    parser.add_argument("--through", type=int, choices=(1, 2, 3), default=3)
     args = parser.parse_args()
+    admin_password = os.environ.get("WIKI_ADMIN_PASSWORD")
+    if args.through == 3 and not admin_password:
+        parser.error("运行阶段三前需设置 WIKI_ADMIN_PASSWORD")
     article_id = phase_one(args.origin)
     if args.through >= 2:
         phase_two(args.origin, article_id)
+    if args.through == 3:
+        phase_three(args.origin, article_id, admin_password)
 
 
 if __name__ == "__main__":

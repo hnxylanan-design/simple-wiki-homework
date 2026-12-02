@@ -58,6 +58,11 @@ public class ArticleController {
         return Result.success(articles.detail(id));
     }
 
+    @GetMapping("/{id}/archives")
+    public Result<List<ArticleVersion.Archive>> archives(@PathVariable long id) {
+        return Result.success(articles.archives(id));
+    }
+
     @GetMapping("/{id}/versions")
     public Result<List<ArticleVersion.Summary>> history(@PathVariable long id) {
         return Result.success(articles.history(id));

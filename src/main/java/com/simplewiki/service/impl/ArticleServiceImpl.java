@@ -26,7 +26,9 @@ import com.simplewiki.vo.ArticleDetailVO;
 import com.simplewiki.vo.ArticlePublicVO;
 import com.simplewiki.vo.ArticleSubmissionVO;
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,18 +51,32 @@ public class ArticleServiceImpl implements ArticleService {
     private LambdaQueryWrapper<ArticleEntity> published(String keyword, Long categoryId) {
         LambdaQueryWrapper<ArticleEntity> query = Wrappers.<ArticleEntity>lambdaQuery()
                 .eq(ArticleEntity::getStatus, ArticleStatus.PUBLISHED)
-                .isNull(ArticleEntity::getRevisionOf)
-                .eq(categoryId != null, ArticleEntity::getCategoryId, categoryId);
+                .isNull(ArticleEntity::getRevisionOf).isNull(ArticleEntity::getMergedInto);
+        if (categoryId != null) query.in(ArticleEntity::getCategoryId, categoryBranch(categoryId));
         if (keyword != null && !keyword.isBlank()) {
-            String term = keyword.strip();
-            query.and(match -> match.like(ArticleEntity::getTitle, term).or().like(ArticleEntity::getSummary, term));
+            String term = requireText(keyword, "搜索关键词", 100).replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            query.apply("(title LIKE CONCAT('%', {0}, '%') ESCAPE '!' OR summary LIKE CONCAT('%', {0}, '%') ESCAPE '!')", term);
         }
         return query;
     }
 
+    private Set<Long> categoryBranch(long root) {
+        List<Category> rows = categories.selectList(Wrappers.<Category>lambdaQuery()
+                .select(Category::getId, Category::getParentId).isNotNull(Category::getParentId));
+        Map<Long, List<Category>> children = rows.stream().collect(Collectors.groupingBy(Category::getParentId));
+        Set<Long> result = new LinkedHashSet<>();
+        var queue = new ArrayDeque<Long>();
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            Long parent = queue.removeFirst();
+            if (result.add(parent)) children.getOrDefault(parent, List.of()).forEach(child -> queue.add(child.getId()));
+        }
+        return result;
+    }
+
     private LambdaQueryWrapper<ArticleEntity> summaries(String keyword, Long categoryId) {
         return published(keyword, categoryId).select(ArticleEntity::getId, ArticleEntity::getTitle,
-                ArticleEntity::getSummary, ArticleEntity::getCategoryId, ArticleEntity::getSourceUrl, ArticleEntity::getAliases);
+                ArticleEntity::getSummary, ArticleEntity::getCategoryId, ArticleEntity::getSourceUrl, ArticleEntity::getAliases, ArticleEntity::getVersion);
     }
 
     @Override
@@ -90,6 +106,7 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ArticleDetailVO detail(long id) {
         ArticleEntity row = publicArticle(id);
         return new ArticleDetailVO(row.getId(), row.getTitle(), row.getSummary(), row.getBody(), row.getCategoryId(),
@@ -98,15 +115,38 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     private ArticleEntity publicArticle(long id) {
-        ArticleEntity row = articles.selectOne(published(null, null).eq(ArticleEntity::getId, id));
-        if (row == null) throw new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
+        ArticleEntity row = publishedRow(id);
+        return row.getMergedInto() == null ? row : publishedRow(row.getMergedInto());
+    }
+
+    private ArticleEntity publishedRow(long id) {
+        ArticleEntity row = articles.selectById(id);
+        if (row == null || row.getStatus() != ArticleStatus.PUBLISHED || row.getRevisionOf() != null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
+        }
+        return row;
+    }
+
+    private ArticleEntity historicalArticle(long id) {
+        ArticleEntity row = publishedRow(id);
+        if (row.getMergedInto() != null) publishedRow(row.getMergedInto());
         return row;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ArticleVersion.Summary> history(long id) {
+    public List<ArticleVersion.Archive> archives(long id) {
         ArticleEntity row = publicArticle(id);
+        return articles.selectList(Wrappers.<ArticleEntity>lambdaQuery()
+                .select(ArticleEntity::getId, ArticleEntity::getTitle)
+                .eq(ArticleEntity::getMergedInto, row.getId()).orderByAsc(ArticleEntity::getId))
+                .stream().map(old -> new ArticleVersion.Archive(old.getId(), old.getTitle())).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ArticleVersion.Summary> history(long id) {
+        ArticleEntity row = historicalArticle(id);
         List<ArticleVersion.Summary> history = versions.history(id);
         return history.isEmpty() ? List.of(new ArticleVersion.Summary(row.getVersion(), row.getTitle(),
                 row.getAuthorName(), publishedAt(row), "已有公开版本")) : history;
@@ -115,7 +155,7 @@ public class ArticleServiceImpl implements ArticleService {
     @Override
     @Transactional(readOnly = true)
     public VersionDetailVO version(long id, int number) {
-        return versionOf(publicArticle(id), number);
+        return versionOf(historicalArticle(id), number);
     }
 
     @Override
@@ -313,7 +353,7 @@ public class ArticleServiceImpl implements ArticleService {
             return published;
         }
         ArticleEntity target = articles.lock(change.getRevisionOf());
-        if (target == null || target.getStatus() != ArticleStatus.PUBLISHED
+        if (target == null || target.getStatus() != ArticleStatus.PUBLISHED || target.getMergedInto() != null
                 || !target.getVersion().equals(change.getBaseVersion())) {
             throw new BusinessException(HttpStatus.CONFLICT, "公开版本已变更，请驳回并请编辑者重新发起修订");
         }
@@ -363,7 +403,7 @@ public class ArticleServiceImpl implements ArticleService {
     @Transactional
     public void offline(long id) {
         int changed = articles.delete(Wrappers.<ArticleEntity>lambdaQuery().eq(ArticleEntity::getId, id)
-                .and(query -> query.eq(ArticleEntity::getStatus, ArticleStatus.PENDING)
+                .isNull(ArticleEntity::getMergedInto).and(query -> query.eq(ArticleEntity::getStatus, ArticleStatus.PENDING)
                         .or(canonical -> canonical.eq(ArticleEntity::getStatus, ArticleStatus.PUBLISHED)
                                 .isNull(ArticleEntity::getRevisionOf))));
         if (changed == 0) {
@@ -423,7 +463,7 @@ public class ArticleServiceImpl implements ArticleService {
 
     private ArticlePublicVO publicView(ArticleEntity row, String categoryName) {
         return new ArticlePublicVO(row.getId(), row.getTitle(), row.getSummary(), row.getCategoryId(),
-                categoryName, row.getSourceUrl(), row.getAliases());
+                categoryName, row.getSourceUrl(), row.getAliases(), row.getVersion());
     }
 
     private ArticleSubmissionVO submission(ArticleEntity row, String categoryName) {

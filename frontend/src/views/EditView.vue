@@ -5,7 +5,7 @@
       <div v-if="appState.isEditor" class="row-actions">
         <el-button :disabled="appState.busy.submit || uploading" @click="startBlank">新建空白</el-button>
         <el-button plain type="primary" :disabled="!hasContent || appState.busy.submit || uploading" @click="save">保存草稿</el-button>
-        <el-button type="primary" :loading="appState.busy.submit" :disabled="uploading" @click="handleSubmit">提交审核</el-button>
+        <el-button type="primary" :loading="appState.busy.submit" :disabled="uploading || staleBase" @click="handleSubmit">提交审核</el-button>
       </div>
     </header>
 
@@ -14,6 +14,10 @@
     <el-form v-else v-loading="loading" ref="articleForm" :model="draft" :rules="articleRules" label-position="top" :disabled="appState.busy.submit" @submit.prevent="handleSubmit">
       <el-alert v-if="loadError" type="error" :title="loadError" :closable="false" />
       <el-alert v-if="base" class="revision-note" type="info" :title="`基于 v${base.version} 修订。审核期间，公开页继续展示当前已发布版本。`" :closable="false" />
+      <div v-if="staleBase" class="revision-note">
+        <el-alert type="warning" :title="`公开页已更新至 v${latest.version}，送审前请核对最新版本。`" :closable="false" />
+        <el-button link type="primary" @click="rebaseVisible = true">核对最新版本</el-button>
+      </div>
       <div v-if="revision?.rejectNote" class="revision-note">
         <el-alert type="error" title="原驳回意见" :description="revision.rejectNote" :closable="false" show-icon />
         <p class="meta">审核员 {{ revision.reviewerName || '—' }} · 审核于 {{ dateText(revision.reviewedAt) }}</p>
@@ -26,7 +30,7 @@
       </el-form-item>
       <el-form-item label="所属分类" prop="categoryId">
         <el-select v-model="draft.categoryId" class="category-select" placeholder="选择分类" size="large">
-          <el-option v-for="category in appState.categories" :key="category.id" :label="category.name" :value="category.id" />
+          <el-option v-for="category in appState.categories" :key="category.id" :label="categoryLabel(appState.categories, category.id)" :value="category.id" />
         </el-select>
       </el-form-item>
       <el-form-item label="词条摘要" prop="summary">
@@ -76,11 +80,13 @@
       </div>
       <p class="meta">{{ draftIsSaved ? (base ? '修订草稿已保存到账号。' : '草稿已保存在当前浏览器。') : '提交后将进入审核队列。' }}</p>
     </el-form>
+    <el-dialog v-model="rebaseVisible" title="核对当前公开版本" width="760px">
+      <p v-if="staleBase">这里展示公开 v{{ latest.version }} 与当前表单的差异。保留表单后，审核员会基于 v{{ latest.version }} 对比修订。</p>
+      <ArticleDiff v-if="staleBase" :before="latest" :after="draftPayload()" />
+      <template #footer><el-button type="primary" :disabled="!staleBase" @click="useLatestBase">保留表单并更新基准</el-button></template>
+    </el-dialog>
     <el-dialog v-model="linkPicker" title="插入站内词条链接" width="460px">
-      <el-select v-model="chosenArticle" value-key="id" aria-label="搜索要链接的词条" filterable remote
-        :remote-method="searchLink" placeholder="按词条标题或摘要搜索" style="width: 100%">
-        <el-option v-for="article in linkResults" :key="article.id" :label="article.title" :value="article" />
-      </el-select>
+      <PublishedArticleSelect v-if="linkPicker" v-model="chosenArticle" label="搜索要链接的词条" />
       <template #footer><el-button type="primary" :disabled="!chosenArticle" @click="insertLink">插入链接</el-button></template>
     </el-dialog>
   </section>
@@ -90,11 +96,14 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { deleteRevisionDraft, fetchPublicDetail, fetchPublicPage, fetchRevisionDraft, saveRevision, submitArticle, uploadArticleImage } from '@/api/article';
+import { deleteRevisionDraft, fetchPublicDetail, fetchRevisionDraft, saveRevision, submitArticle, uploadArticleImage } from '@/api/article';
+import ArticleDiff from '@/components/ArticleDiff.vue';
+import PublishedArticleSelect from '@/components/PublishedArticleSelect.vue';
 import RolePrompt from '@/components/RolePrompt.vue';
 import { appState, openLogin, openRecordDetail } from '@/stores/appState';
 import { articleImages, imageMarkdown } from '@/utils/articleBody';
 import { articleFields, clearSubmittedDraft, deleteDraft, readDraft, storeDraft } from '@/utils/draftStorage';
+import { categoryLabel } from '@/utils/categories';
 import { dateText } from '@/utils/format';
 import { confirmAction, requiredText, runGuarded } from '@/utils/validation';
 
@@ -106,22 +115,23 @@ const draft = reactive(articleFields());
 const saved = shallowRef(null);
 const revision = shallowRef(null);
 const base = shallowRef(null);
+const latest = shallowRef(null);
+const rebaseVisible = ref(false);
+const staleBase = computed(() => Boolean(base.value && latest.value && latest.value.version > base.value.version));
 const loading = ref(false);
 const loadError = ref('');
 const infoRows = ref([]);
 const serverDraftId = ref(null);
 const linkPicker = ref(false);
-const linkResults = ref([]);
 const chosenArticle = shallowRef(null);
 let linkRange = [0, 0];
 let loadedForm = '';
-let linkRequest = 0;
 const draftPayload = () => ({
   ...articleFields(draft),
   basicInfo: Object.fromEntries(infoRows.value.filter(({ key, value }) => key.trim() || value.trim())
     .map(({ key, value }) => [key.trim(), value.trim()]))
 });
-const signature = () => JSON.stringify([draft, infoRows.value]);
+const signature = () => JSON.stringify([draft, infoRows.value, base.value?.version]);
 const uploading = ref(false);
 const baseline = ref('');
 const hasContent = computed(() => Boolean(base.value || infoRows.value.length
@@ -166,6 +176,8 @@ watch([() => appState.authReady, () => appState.sessionVersion, () => route.full
   const pendingRevision = appState.isEditor && !id ? appState.revisionDraft : null;
   appState.revisionDraft = null;
   base.value = null;
+  latest.value = null;
+  rebaseVisible.value = false;
   serverDraftId.value = null;
   loadError.value = '';
   loading.value = false;
@@ -180,6 +192,7 @@ watch([() => appState.authReady, () => appState.sessionVersion, () => route.full
     const serverDraft = route.query.revisionDraft ? await fetchRevisionDraft(route.query.revisionDraft) : null;
     const target = await fetchPublicDetail(serverDraft?.revisionOf || route.query.revise);
     if (loadedForm !== key || route.name !== 'edit') return;
+    latest.value = target;
     base.value = { id: target.id, title: target.title, version: serverDraft?.baseVersion || pendingRevision?.baseVersion || target.version };
     serverDraftId.value = serverDraft?.id || null;
     fillDraft(null, serverDraft || pendingRevision || target);
@@ -282,7 +295,7 @@ async function removeCurrentDraft() {
 }
 
 function handleSubmit() {
-  if (uploading.value || loading.value || loadError.value) return;
+  if (uploading.value || loading.value || loadError.value || staleBase.value) return;
   const session = appState.sessionVersion;
   const version = formVersion;
   const username = appState.user.username;
@@ -296,7 +309,19 @@ function handleSubmit() {
     if (version !== formVersion || session !== appState.sessionVersion) return;
     fillDraft(null);
     await router.push({ name: 'submissions' });
-  }, { form: articleForm.value });
+  }, { form: articleForm.value, onStale: async () => {
+    if (!base.value || session !== appState.sessionVersion || version !== formVersion) return;
+    try {
+      const current = await fetchPublicDetail(base.value.id);
+      if (version === formVersion) latest.value = current;
+    } catch { /* 请求层已提示。 */ }
+  } });
+}
+
+function useLatestBase() {
+  if (!staleBase.value) return;
+  base.value = { id: latest.value.id, title: latest.value.title, version: latest.value.version };
+  rebaseVisible.value = false;
 }
 
 function preview() {
@@ -311,18 +336,7 @@ function openLinkPicker() {
   const input = bodyInput.value?.textarea;
   linkRange = [input?.selectionStart || 0, input?.selectionEnd || 0];
   chosenArticle.value = null;
-  linkResults.value = [];
   linkPicker.value = true;
-}
-
-async function searchLink(q) {
-  const number = ++linkRequest;
-  try {
-    const result = q.trim() ? await fetchPublicPage({ q, size: 10 }) : { records: [] };
-    if (number === linkRequest) linkResults.value = result.records;
-  } catch {
-    if (number === linkRequest) linkResults.value = [];
-  }
 }
 
 function insertLink() {

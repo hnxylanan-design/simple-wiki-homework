@@ -59,6 +59,9 @@ public class AuthService {
         if (!REGISTER_USERNAME.matcher(username).matches()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "账号须为 3 至 32 位字母、数字或下划线");
         }
+        if ("admin01".equalsIgnoreCase(username)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "该账号名已保留");
+        }
         validatePassword(password);
         User account = new User();
         account.setUsername(username);

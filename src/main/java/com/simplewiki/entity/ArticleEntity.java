@@ -22,6 +22,7 @@ public class ArticleEntity {
     private String aliases;
     private String basicInfo;
     private Long revisionOf;
+    private Long mergedInto;
     private Integer baseVersion;
     private Integer version;
     private String changeNote;

@@ -2,7 +2,11 @@ package com.simplewiki.mapper;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 public interface GovernanceMapper {
     @Select("""
@@ -10,7 +14,8 @@ public interface GovernanceMapper {
               (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = c.id) AS likes,
               EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.username = #{user}) AS liked,
               COALESCE(c.username = #{user}, FALSE) AS owned
-            FROM article_comments c WHERE c.article_id = #{id} AND c.is_deleted = 0 ORDER BY c.id DESC
+            FROM article_comments c JOIN articles a ON a.id = c.article_id
+            WHERE (a.id = #{id} OR a.merged_into = #{id}) AND c.is_deleted = 0 ORDER BY c.id DESC
             """)
     Page<Comment> comments(Page<Comment> page, @Param("id") long id, @Param("user") String user);
 

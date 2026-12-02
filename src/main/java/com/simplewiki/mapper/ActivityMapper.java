@@ -34,7 +34,9 @@ public interface ActivityMapper {
             FROM article_favorites f JOIN articles a ON a.id = f.article_id
             LEFT JOIN categories c ON c.id = a.category_id
             WHERE f.username = #{user} AND a.status = 'PUBLISHED' AND a.is_deleted = 0
-                AND a.revision_of IS NULL
+                AND a.revision_of IS NULL AND (a.merged_into IS NULL OR EXISTS (
+                    SELECT 1 FROM articles kept WHERE kept.id = a.merged_into AND kept.is_deleted = 0
+                ))
             <if test="groupId != null">
                 <choose>
                     <when test="groupId == 0">AND f.group_id IS NULL</when>
@@ -75,6 +77,9 @@ public interface ActivityMapper {
             SELECT a.id AS article_id, a.title, v.viewed_at
             FROM article_views v JOIN articles a ON a.id = v.article_id
             WHERE v.username = #{user} AND a.status = 'PUBLISHED' AND a.is_deleted = 0 AND a.revision_of IS NULL
+              AND (a.merged_into IS NULL OR EXISTS (
+                    SELECT 1 FROM articles kept WHERE kept.id = a.merged_into AND kept.is_deleted = 0
+              ))
             ORDER BY v.viewed_at DESC, a.id DESC
             """)
     Page<Visit> history(Page<Visit> page, @Param("user") String user);

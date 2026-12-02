@@ -6,7 +6,7 @@ import java.util.List;
 
 public interface CategoryService {
     List<Category> list();
-    Category create(CategoryCreateRequest request);
-    Category update(long id, CategoryCreateRequest request);
-    void delete(long id);
+    Category create(CategoryCreateRequest request, String actor);
+    Category update(long id, CategoryCreateRequest request, String actor);
+    void delete(long id, String actor);
 }

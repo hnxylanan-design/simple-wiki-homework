@@ -16,10 +16,11 @@
     <article v-else-if="row" class="reading-column">
       <nav class="breadcrumb meta" aria-label="当前位置">
         <RouterLink :to="backLink">首页</RouterLink>
-        <template v-if="row.categoryName">
+        <template v-for="category in breadcrumbs" :key="category.id">
           <span aria-hidden="true">/</span>
-          <RouterLink :to="{ name: 'browse', query: { category: row.categoryId } }">{{ row.categoryName }}</RouterLink>
+          <RouterLink :to="{ name: 'browse', query: { category: category.id } }">{{ category.name }}</RouterLink>
         </template>
+        <span aria-hidden="true">/</span><span aria-current="page">{{ row.title }}</span>
       </nav>
       <header class="article-head">
         <div class="article-title">
@@ -72,6 +73,7 @@ import ArticleText from '@/components/ArticleText.vue';
 import ArticleSource from '@/components/ArticleSource.vue';
 import { appState, takeArticleOffline } from '@/stores/appState';
 import { articleSections, hasSeparateSummary } from '@/utils/articleBody';
+import { categoryTrail } from '@/utils/categories';
 import { dayText } from '@/utils/format';
 
 const route = useRoute();
@@ -81,6 +83,7 @@ const historyVisible = ref(false);
 const loading = ref(false);
 const error = ref('');
 const activeSection = ref('overview');
+const breadcrumbs = computed(() => categoryTrail(appState.categories, row.value?.categoryId));
 const sections = computed(() => articleSections(row.value?.body));
 const backLink = computed(() => ({ name: 'browse', query: route.query }));
 let frame = 0;
@@ -96,7 +99,12 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
   loading.value = true;
   try {
     const result = await fetchPublicDetail(id);
-    if (current) row.value = result;
+    if (!current) return;
+    if (String(result.id) !== String(id)) {
+      await router.replace({ name: 'article', params: { id: result.id }, query: route.query });
+      return;
+    }
+    row.value = result;
   } catch (err) {
     if (current) error.value = err.response?.status === 404
       ? '该词条尚未发布、已下架或不存在'
@@ -134,6 +142,7 @@ function offline() {
   });
 }
 
+watch(() => route.query.history, (value) => { if (value === '1') historyVisible.value = true; });
 watch(row, updateActiveSection, { flush: 'post' });
 onMounted(() => {
   window.addEventListener('scroll', updateActiveSection, { passive: true });

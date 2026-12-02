@@ -1,5 +1,13 @@
 <template>
-  <section class="qualification">
+  <section v-if="compact && pending" class="qualification overview-qualification">
+    <header class="section-head">
+      <div class="title-line"><h2 class="serif-heading">编辑者资格申请</h2><span class="chip chip--pending">待审批</span></div>
+      <RouterLink :to="{ name: 'personal', query: { section: 'qualification' } }">查看进度 →</RouterLink>
+    </header>
+    <p class="meta">{{ dateText(pending.createdAt) }} · {{ pending.reason }}</p>
+    <el-button link type="danger" :disabled="busy.action" @click="withdraw(pending)">撤回申请</el-button>
+  </section>
+  <section v-else-if="!compact" class="qualification">
     <header class="section-head">
       <h2 class="serif-heading">编辑者资格</h2>
       <el-button link type="primary" :loading="busy.refresh" @click="load">刷新进度</el-button>
@@ -31,9 +39,10 @@ import { appState, refreshIdentity } from '@/stores/appState';
 import { APPLICATION_STATUSES, dateText } from '@/utils/format';
 import { confirmAction, runGuarded } from '@/utils/validation';
 
+defineProps({ compact: Boolean });
 const reason = ref('');
 const applications = ref([]);
-const pending = computed(() => applications.value.some((row) => row.status === 'PENDING'));
+const pending = computed(() => applications.value.find((row) => row.status === 'PENDING'));
 const busy = reactive({ action: false, refresh: false });
 
 function load() {
@@ -60,6 +69,8 @@ async function withdraw(row) {
 </script>
 
 <style scoped>
+.overview-qualification { background: white; border: 1px solid var(--rule); border-radius: 6px; padding: 13px; margin-bottom: 20px; overflow-wrap: anywhere; }
+.overview-qualification .section-head { margin-bottom: 6px; }
 .qualification-form { display: grid; gap: 10px; justify-items: start; margin-bottom: 12px; }
 .permission-note { background: var(--paper-shade); border-left: 3px solid var(--accent); padding: 7px 11px; }
 li p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }

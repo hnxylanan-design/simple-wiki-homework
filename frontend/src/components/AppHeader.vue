@@ -14,7 +14,11 @@
         </RouterLink>
         <RouterLink :to="{ name: 'review-reports' }">纠错举报<span v-if="appState.pendingReports" class="pending-count">{{ appState.pendingReports }}</span></RouterLink>
         <RouterLink :to="{ name: 'review-qualifications' }">资格审批<span v-if="appState.pendingApplications" class="pending-count">{{ appState.pendingApplications }}</span></RouterLink>
-        <a v-if="appState.isReviewer && route.name === 'review'" href="#category-panel" @click.prevent="showCategories">分类维护</a>
+      </nav>
+      <nav v-else-if="workspace === '后台维护'" class="header-nav" aria-label="后台维护">
+        <RouterLink :to="{ name: 'admin' }">分类与归类</RouterLink>
+        <RouterLink :to="{ name: 'admin-merge' }">合并与回退</RouterLink>
+        <RouterLink :to="{ name: 'admin-logs' }">维护记录</RouterLink>
       </nav>
       <form v-else-if="route.name === 'article'" class="header-search" role="search" @submit.prevent="search">
         <el-input v-model="keyword" :prefix-icon="Search" aria-label="搜索词条" placeholder="搜索词条…" maxlength="100" clearable @clear="search" />
@@ -23,6 +27,7 @@
 
       <div class="account">
         <RouterLink v-if="workspace" class="return-home" :to="{ name: 'browse' }">返回首页</RouterLink>
+        <RouterLink v-else-if="appState.isAdmin" :to="{ name: 'admin' }">后台维护</RouterLink>
         <RouterLink v-else-if="appState.isEditor" :to="{ name: 'edit' }">创作中心</RouterLink>
         <RouterLink v-else-if="appState.isReviewer" :to="{ name: 'review' }">
           审核工作台 <span v-if="appState.pendingTotal" class="pending-count">{{ appState.pendingTotal }}</span>
@@ -30,7 +35,7 @@
         <RouterLink v-if="appState.user.authenticated && route.name !== 'personal'" :to="{ name: 'personal' }">个人中心</RouterLink>
         <el-dropdown v-if="appState.user.authenticated" trigger="click" @command="handleLogout">
           <button type="button" class="account-trigger">
-            {{ appState.user.displayName }}<span class="account-role"> · {{ appState.roleLabel }}</span>
+            <span class="account-name">{{ appState.user.displayName }}</span><span class="account-role"> · {{ appState.roleLabel }}</span>
             <el-icon><ArrowDown /></el-icon>
           </button>
           <template #dropdown>
@@ -67,12 +72,6 @@ function search() {
   return router.push({ name: 'browse', query: q ? { q } : {} });
 }
 
-function showCategories() {
-  const heading = document.getElementById('category-panel');
-  heading?.scrollIntoView({ block: 'start' });
-  heading?.focus({ preventScroll: true });
-}
-
 function handleLogout() {
   return runGuarded(appState.busy, 'auth', async () => {
     if (route.name === 'edit' && await router.push({ name: 'browse' })) return;
@@ -95,6 +94,7 @@ function handleLogout() {
 .header-search { flex: 1; max-width: 650px; display: flex; gap: 6px; min-width: 0; }
 .account { display: flex; align-items: center; gap: 14px; margin-left: auto; white-space: nowrap; }
 .account-trigger { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; color: var(--ink); background: none; border: 0; cursor: pointer; }
+.account-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 .account-role { color: var(--muted); }
 .pending-count { background: var(--accent-pale); border-radius: 5px; padding: 1px 5px; font-size: 12px; }
 @media (max-width: 780px) {
@@ -103,6 +103,7 @@ function handleLogout() {
   .header-nav a { padding: 4px 0; }
   .brand { font-size: 23px; }
   .account-role { display: none; }
+  .account-name { max-width: 120px; }
 }
 @media (max-width: 410px) {
   .workspace-label { display: none; }

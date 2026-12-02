@@ -21,6 +21,7 @@ public interface ArticleService {
     ArticleSubmissionVO draft(long id, UserSession author);
     void deleteDraft(long id, UserSession author);
     List<ArticleVersion.Summary> history(long id);
+    List<ArticleVersion.Archive> archives(long id);
     VersionDetailVO version(long id, int version);
     VersionDetailVO reviewBase(long id);
     ArticleSubmissionVO submit(SubmitArticleRequest request, UserSession author);

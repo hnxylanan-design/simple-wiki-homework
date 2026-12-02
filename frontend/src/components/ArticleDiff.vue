@@ -12,10 +12,11 @@
 
 <script setup>
 import { computed } from 'vue';
+import { categoryLabel } from '@/utils/categories';
 import { appState } from '@/stores/appState';
 
 const props = defineProps({ before: { type: Object, required: true }, after: { type: Object, required: true } });
-const category = (id) => appState.categories.find((item) => item.id === id)?.name || id;
+const category = (id) => categoryLabel(appState.categories, id) || id;
 const info = (value) => Object.entries(value || {}).map(([key, text]) => `${key}：${text}`).join('\n');
 const fields = computed(() => [
   ['标题', 'title'], ['常用别名', 'aliases'], ['分类', 'categoryId', category], ['摘要', 'summary'],

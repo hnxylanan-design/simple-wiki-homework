@@ -146,14 +146,6 @@ function reloadQueue() {
   return Promise.all([load(), refreshPendingTotal()]);
 }
 
-function refreshCategories() {
-  if (categoryId.value && !appState.categories.some(({ id }) => id === categoryId.value)) {
-    categoryId.value = null;
-    return reloadFromStart();
-  }
-  return load();
-}
-
 function dismissPreview(id) {
   if (appState.detail.actions && (id == null || appState.detail.row?.id === id)) closeRecordDetail();
 }
@@ -229,7 +221,6 @@ function restore(row) {
   }, { onStale: reloadQueue });
 }
 
-defineExpose({ refreshCategories });
 onMounted(load);
 onUnmounted(() => dismissPreview());
 </script>
