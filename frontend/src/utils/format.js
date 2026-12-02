@@ -1,4 +1,5 @@
 export const ARTICLE_STATUSES = {
+  DRAFT: { label: '草稿', className: 'chip--draft' },
   PENDING: { label: '待审核', className: 'chip--pending' },
   PUBLISHED: { label: '已发布', className: 'chip--published' },
   REJECTED: { label: '已驳回', className: 'chip--rejected' },

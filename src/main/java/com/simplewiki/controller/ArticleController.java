@@ -7,6 +7,10 @@ import com.simplewiki.common.PageResult;
 import com.simplewiki.common.Result;
 import com.simplewiki.dto.RejectArticleRequest;
 import com.simplewiki.dto.SubmitArticleRequest;
+import com.simplewiki.dto.RevisionRequest;
+import com.simplewiki.entity.ArticleVersion;
+import com.simplewiki.vo.VersionDetailVO;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import com.simplewiki.entity.ArticleStatus;
 import com.simplewiki.service.ArticleService;
 import com.simplewiki.vo.ArticleDetailVO;
@@ -52,6 +56,42 @@ public class ArticleController {
     @GetMapping("/{id}")
     public Result<ArticleDetailVO> detail(@PathVariable long id) {
         return Result.success(articles.detail(id));
+    }
+
+    @GetMapping("/{id}/versions")
+    public Result<List<ArticleVersion.Summary>> history(@PathVariable long id) {
+        return Result.success(articles.history(id));
+    }
+
+    @GetMapping("/{id}/versions/{version}")
+    public Result<VersionDetailVO> version(@PathVariable long id, @PathVariable int version) {
+        return Result.success(articles.version(id, version));
+    }
+
+    @PostMapping("/{id}/revisions")
+    @RequireRole(UserRole.EDITOR)
+    public Result<ArticleSubmissionVO> revise(@PathVariable long id, @RequestBody RevisionRequest body,
+                                              HttpServletRequest request) {
+        return Result.success(articles.revise(id, body, auth.currentUser(request)));
+    }
+
+    @GetMapping("/drafts/{id}")
+    @RequireRole(UserRole.EDITOR)
+    public Result<ArticleSubmissionVO> draft(@PathVariable long id, HttpServletRequest request) {
+        return Result.success(articles.draft(id, auth.currentUser(request)));
+    }
+
+    @DeleteMapping("/drafts/{id}")
+    @RequireRole(UserRole.EDITOR)
+    public Result<Void> deleteDraft(@PathVariable long id, HttpServletRequest request) {
+        articles.deleteDraft(id, auth.currentUser(request));
+        return Result.success("已删除草稿", null);
+    }
+
+    @GetMapping("/review/{id}/base")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<VersionDetailVO> reviewBase(@PathVariable long id) {
+        return Result.success(articles.reviewBase(id));
     }
 
     @PostMapping

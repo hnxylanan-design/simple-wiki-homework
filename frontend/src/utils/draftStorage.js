@@ -8,8 +8,8 @@ function newId() {
 }
 
 export function articleFields(source = {}) {
-  const { title = '', categoryId = null, summary = '', body = '' } = source;
-  return { title, categoryId, summary, body };
+  const { title = '', categoryId = null, summary = '', body = '', aliases = '' } = source;
+  return { title, categoryId, summary, body, aliases };
 }
 
 function readAll(username) {

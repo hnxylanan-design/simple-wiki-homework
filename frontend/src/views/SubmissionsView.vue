@@ -9,9 +9,9 @@
     <el-skeleton v-if="!appState.authReady" :rows="5" animated aria-label="正在加载登录状态" />
     <RolePrompt v-else-if="!appState.isEditor" label="编辑者" @login="openLogin" />
     <template v-else>
-      <section class="draft-box" aria-labelledby="draft-box-title">
+      <section v-if="!active || active === 'DRAFT'" class="draft-box" aria-labelledby="draft-box-title">
         <h2 id="draft-box-title" class="serif-heading">草稿箱</h2>
-        <p v-if="!drafts.length" class="meta">暂无本地草稿</p>
+        <p v-if="!drafts.length && active !== 'DRAFT'" class="meta">暂无本地草稿</p>
         <ul v-else class="rule-list">
           <li v-for="draft in drafts" :key="draft.id" class="draft-row">
             <div>
@@ -46,7 +46,7 @@
               <div class="title-line">
                 <h2 class="serif-heading">{{ row.title }}</h2>
                 <span v-if="row.categoryName" class="chip">{{ row.categoryName }}</span>
-                <span class="meta">{{ row.sourceUrl ? '百科采集' : '原创投稿' }}</span>
+                <span class="meta">{{ row.revisionOf ? `修订 v${row.baseVersion} → v${row.baseVersion + 1}` : '新词条' }}</span>
               </div>
               <p class="result-summary">{{ row.summary }}</p>
             </div>
@@ -54,16 +54,21 @@
               {{ row.status === 'PUBLISHED' ? '已通过' : ARTICLE_STATUSES[row.status].label }}
             </span>
             <div class="meta submission-meta">
-              <span>提交于 {{ dateText(row.createdAt) }}</span>
+              <span>{{ row.status === 'DRAFT' ? '保存于' : '提交于' }} {{ dateText(row.status === 'DRAFT' ? row.updatedAt : row.createdAt) }}</span>
               <span v-if="row.reviewedAt">审核于 {{ dateText(row.reviewedAt) }}</span>
               <span v-if="row.reviewerName">审核员 {{ row.reviewerName }}</span>
             </div>
             <div class="row-actions submission-action">
-              <el-button link type="primary" @click="openRecordDetail(row)">查看详情</el-button>
-              <RouterLink v-if="row.status === 'PUBLISHED'" :to="{ name: 'article', params: { id: row.id } }">查看词条</RouterLink>
+              <RouterLink v-if="row.status === 'DRAFT'" :to="{ name: 'edit', query: { revisionDraft: row.id } }">继续编辑</RouterLink>
+              <el-button v-if="row.status === 'DRAFT'" link type="danger" @click="removeServerDraft(row)">删除草稿</el-button>
+              <el-button v-else link type="primary" @click="openRecordDetail(row)">查看详情</el-button>
+              <RouterLink v-if="row.status === 'PUBLISHED'" :to="{ name: 'article', params: { id: row.revisionOf || row.id } }">查看词条</RouterLink>
+              <RouterLink v-if="row.status === 'PUBLISHED'" :to="{ name: 'article', params: { id: row.revisionOf || row.id }, query: { history: '1' } }">历史对比</RouterLink>
+              <RouterLink v-if="row.status === 'PUBLISHED'" :to="{ name: 'edit', query: { revise: row.revisionOf || row.id } }">发起修订</RouterLink>
               <el-button v-if="row.status === 'REJECTED'" link type="primary" @click="refill(row)">修改并重提</el-button>
               <el-button v-if="row.status === 'PENDING'" link type="danger" :disabled="appState.busy.action" @click="withdraw(row)">撤回</el-button>
             </div>
+            <p v-if="row.changeNote" class="change-note">修改说明：{{ row.changeNote }}</p>
             <p v-if="row.rejectReason" class="review-note"><strong>审核意见</strong> {{ row.rejectReason }}</p>
           </li>
         </ul>
@@ -79,7 +84,7 @@ import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { Plus, Search } from '@element-plus/icons-vue';
-import { fetchMinePage, withdrawArticle } from '@/api/article';
+import { deleteRevisionDraft, fetchMinePage, withdrawArticle } from '@/api/article';
 import RolePrompt from '@/components/RolePrompt.vue';
 import WikiPager from '@/components/WikiPager.vue';
 import { usePagedList } from '@/composables/usePagedList';
@@ -96,6 +101,7 @@ const drafts = ref([]);
 let submittedKeyword = '';
 const filters = [
   { value: '', label: '全部' },
+  { value: 'DRAFT', label: '草稿' },
   { value: 'PENDING', label: '待审核' },
   { value: 'PUBLISHED', label: '已通过' },
   { value: 'REJECTED', label: '已驳回' }
@@ -126,12 +132,15 @@ function select(status) {
 function refill(row) {
   appState.revisionDraft = {
     ...articleFields(row),
+    basicInfo: row.basicInfo,
+    baseVersion: row.baseVersion,
+    changeNote: row.changeNote,
     sourceArticleId: row.id,
     rejectNote: row.rejectReason,
     reviewerName: row.reviewerName,
     reviewedAt: row.reviewedAt
   };
-  return router.push({ name: 'edit' });
+  return router.push({ name: 'edit', query: row.revisionOf ? { revise: row.revisionOf } : {} });
 }
 
 function withdraw(row) {
@@ -143,6 +152,14 @@ function withdraw(row) {
     ElMessage.success('已撤回投稿');
     await load();
   }, { onStale: load });
+}
+
+function removeServerDraft(row) {
+  return runGuarded(appState.busy, 'action', async () => {
+    if (!(await confirmAction('删除这份修订草稿？'))) return;
+    await deleteRevisionDraft(row.id);
+    await load();
+  });
 }
 
 async function removeDraft(draft) {
@@ -185,6 +202,7 @@ watch([() => appState.authReady, () => appState.sessionVersion], () => {
 .submission-meta { display: grid; gap: 3px; }
 .result-summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; margin-top: 4px; }
 .review-note { grid-column: 1 / -1; border-left: 3px solid #a34842; background: #f7eae8; padding: 10px 13px; border-radius: 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.change-note { grid-column: 1 / -1; background: var(--paper-shade); padding: 7px 10px; overflow-wrap: anywhere; }
 .review-note strong { margin-right: 6px; }
 @media (max-width: 660px) {
   .submission-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }

@@ -21,9 +21,16 @@
         </template>
       </nav>
       <header class="article-head">
-        <h1 id="overview" tabindex="-1">{{ row.title }}</h1>
+        <div class="article-title">
+          <h1 id="overview" tabindex="-1">{{ row.title }}</h1>
+          <div class="article-actions row-actions">
+            <RouterLink v-if="appState.isEditor" class="el-button" :to="{ name: 'edit', query: { revise: row.id } }">发起修订</RouterLink>
+            <el-button @click="historyVisible = true">历史版本 v{{ row.version }}</el-button>
+          </div>
+        </div>
         <div class="title-line meta">
           <span v-if="row.categoryName" class="chip">{{ row.categoryName }}</span>
+          <span v-if="row.aliases">常用别名：{{ row.aliases }}</span>
           <span v-if="row.authorName">作者 {{ row.authorName }}</span>
           <span v-if="row.reviewedAt">发布于 {{ dayText(row.reviewedAt) }}</span>
           <el-button v-if="appState.isReviewer" type="danger" link :disabled="appState.busy.action" @click="offline">
@@ -31,9 +38,20 @@
           </el-button>
         </div>
       </header>
+      <details v-if="sections.length" class="mobile-toc" open>
+        <summary>目录</summary>
+        <button class="filter-button" :aria-pressed="activeSection === 'overview'" @click="jump('overview')">词条概述</button>
+        <button v-for="section in sections" :key="section.id" class="filter-button" :aria-pressed="section.id === activeSection"
+          @click="jump(section.id)">{{ section.title }}</button>
+      </details>
+      <aside v-if="Object.keys(row.basicInfo || {}).length" class="info-card" aria-label="基础信息">
+        <h2 class="serif-heading">基础信息</h2>
+        <dl><div v-for="(text, key) in row.basicInfo" :key="key"><dt>{{ key }}</dt><dd>{{ text }}</dd></div></dl>
+      </aside>
       <p v-if="hasSeparateSummary(row)" class="overview-text">{{ row.summary }}</p>
       <ArticleText :sections="sections" />
       <ArticleSource :url="row.sourceUrl" />
+      <VersionHistory v-model="historyVisible" :id="row.id" />
     </article>
   </div>
 </template>
@@ -43,6 +61,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import { fetchPublicDetail } from '@/api/article';
+import VersionHistory from '@/components/VersionHistory.vue';
 import ArticleText from '@/components/ArticleText.vue';
 import ArticleSource from '@/components/ArticleSource.vue';
 import { appState, takeArticleOffline } from '@/stores/appState';
@@ -52,6 +71,7 @@ import { dayText } from '@/utils/format';
 const route = useRoute();
 const router = useRouter();
 const row = ref(null);
+const historyVisible = ref(false);
 const loading = ref(false);
 const error = ref('');
 const activeSection = ref('overview');
@@ -64,6 +84,7 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   row.value = null;
+  historyVisible.value = route.query.history === '1';
   error.value = '';
   activeSection.value = 'overview';
   loading.value = true;
@@ -119,7 +140,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.article-page { display: grid; grid-template-columns: minmax(135px, 1fr) minmax(0, 744px); align-items: start; gap: clamp(20px, 5vw, 76px); min-height: 220px; }
+.article-page { display: grid; grid-template-columns: minmax(135px, 1fr) minmax(0, 850px); align-items: start; gap: clamp(20px, 5vw, 76px); min-height: 220px; }
 .contents { position: sticky; top: 25px; display: grid; align-content: start; min-width: 0; }
 .contents h2 { margin-bottom: 15px; color: var(--muted); font-size: 15px; font-weight: 550; }
 .contents-link { background: none; text-align: left; border: 0; border-left: 2px solid var(--rule); color: var(--ink); padding: 7px 11px; cursor: pointer; overflow-wrap: anywhere; }
@@ -131,11 +152,22 @@ onUnmounted(() => {
 .article-head { border-bottom: 1px solid var(--rule); padding-bottom: 20px; margin-bottom: 20px; }
 .article-head h1 { margin-bottom: 12px; font-size: clamp(33px, 5vw, 51px); overflow-wrap: anywhere; scroll-margin-top: 25px; }
 .overview-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.article-title { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.article-actions { margin: 7px 0 10px; }
+.mobile-toc { display: none; }
+.info-card { float: right; width: min(36%, 235px); background: var(--paper-shade); border: 1px solid var(--rule); border-radius: 6px; padding: 13px; margin: 0 0 14px 24px; font-size: .86em; }
+.info-card h2 { margin: 0 0 8px; font-size: 1.15em; }
+.info-card dl { margin: 0; }
+.info-card dl div { display: grid; grid-template-columns: 42% 1fr; gap: 7px; padding: 4px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.info-card dd { margin: 0; }
 @media (max-width: 680px) {
   .article-page { grid-template-columns: minmax(0, 1fr); }
-  .contents { position: static; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  .contents h2, .back-link { margin: 0; }
-  .contents-link { padding: 5px 7px; }
-  .back-link { margin-left: auto; }
+  .contents { display: none; }
+  .article-head { margin-bottom: 12px; padding-bottom: 12px; }
+  .mobile-toc { display: block; border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; margin-bottom: 12px; }
+  .mobile-toc summary { cursor: pointer; }
+  .info-card { float: none; width: 100%; margin: 0 0 17px; }
+  .article-actions { width: 100%; margin-block: 0 4px; gap: 5px; }
+  .article-actions .el-button { padding-inline: 8px; margin: 0; font-size: 13px; }
 }
 </style>

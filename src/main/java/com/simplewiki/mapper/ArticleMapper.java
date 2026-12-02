@@ -16,7 +16,7 @@ public interface ArticleMapper extends BaseMapper<ArticleEntity> {
                 <choose>
                     <when test='status == "OFFLINE"'>is_deleted = 1</when>
                     <when test='status != ""'>is_deleted = 0 AND status = #{status}</when>
-                    <otherwise>is_deleted IN (0, 1)</otherwise>
+                    <otherwise>is_deleted IN (0, 1) AND status &lt;&gt; 'DRAFT'</otherwise>
                 </choose>
                 <if test='keyword != ""'>
                     AND (title LIKE CONCAT('%', #{keyword}, '%')
@@ -32,6 +32,17 @@ public interface ArticleMapper extends BaseMapper<ArticleEntity> {
             """)
     Page<ArticleEntity> selectReviewPage(Page<ArticleEntity> page, @Param("status") String status,
                                          @Param("keyword") String keyword, @Param("categoryId") Long categoryId);
+
+    @Select("SELECT * FROM articles WHERE id = #{id} AND is_deleted = 0 FOR UPDATE")
+    ArticleEntity lock(long id);
+
+    @Update("""
+            UPDATE articles SET title = #{change.title}, summary = #{change.summary}, body = #{change.body},
+                category_id = #{change.categoryId}, aliases = #{change.aliases}, basic_info = #{change.basicInfo},
+                status = #{change.status}, change_note = #{change.changeNote}, base_version = #{change.baseVersion}
+            WHERE id = #{id} AND status = 'DRAFT' AND is_deleted = 0
+            """)
+    void saveDraft(@Param("id") long id, @Param("change") ArticleEntity change);
 
     // 1 表示审核员下架，2 表示作者撤回。两者都由普通查询的 is_deleted = 0 排除。
     @Update("""

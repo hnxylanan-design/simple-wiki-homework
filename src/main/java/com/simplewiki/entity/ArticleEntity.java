@@ -19,6 +19,12 @@ public class ArticleEntity {
     private ArticleStatus status;
     private Long categoryId;
     private String sourceUrl;
+    private String aliases;
+    private String basicInfo;
+    private Long revisionOf;
+    private Integer baseVersion;
+    private Integer version;
+    private String changeNote;
     private String authorUsername;
     private String authorName;
     private String reviewerUsername;

@@ -58,3 +58,10 @@ export function uploadArticleImage(file) {
   data.append('file', file);
   return request.post('/api/uploads/image', data);
 }
+
+export const saveRevision = (id, payload) => request.post(`/api/articles/${id}/revisions`, payload);
+export const fetchRevisionDraft = (id) => request.get(`/api/articles/drafts/${id}`);
+export const deleteRevisionDraft = (id) => request.delete(`/api/articles/drafts/${id}`);
+export const fetchVersions = (id) => request.get(`/api/articles/${id}/versions`);
+export const fetchVersion = (id, version) => request.get(`/api/articles/${id}/versions/${version}`);
+export const fetchReviewBase = (id) => request.get(`/api/articles/review/${id}/base`);

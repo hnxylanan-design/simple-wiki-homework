@@ -1,0 +1,83 @@
+<template>
+  <el-dialog v-model="shown" title="历史版本" width="780px" destroy-on-close>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <ul v-loading="loading" class="rule-list version-list">
+      <li v-for="entry in versions" :key="entry.version">
+        <div><strong>v{{ entry.version }} · {{ entry.title }}</strong><p class="meta">{{ dateText(entry.reviewedAt) }} · {{ entry.authorName || '—' }} · {{ entry.changeNote }}</p></div>
+        <el-button link type="primary" @click="read(entry.version)">查看</el-button>
+      </li>
+    </ul>
+    <div v-if="versions.length > 1" class="row-actions">
+      <el-select v-model="from" aria-label="较早版本"><el-option v-for="entry in versions" :key="entry.version" :label="`v${entry.version}`" :value="entry.version" /></el-select>
+      <el-select v-model="to" aria-label="对比版本"><el-option v-for="entry in versions" :key="entry.version" :label="`v${entry.version}`" :value="entry.version" /></el-select>
+      <el-button type="primary" plain :disabled="!from || !to || from === to" @click="compare">对比</el-button>
+    </div>
+    <ArticleDiff v-if="before && after" :before="before" :after="after" />
+    <div v-else-if="after" class="historical-text">
+      <h2 class="serif-heading">{{ after.title }} · v{{ after.version }}</h2>
+      <p v-if="hasSeparateSummary(after)">{{ after.summary }}</p>
+      <ArticleText :sections="articleSections(after.body)" id-prefix="historical-" />
+      <ArticleSource :url="after.sourceUrl" />
+    </div>
+  </el-dialog>
+</template>
+
+<script setup>
+import { ref, watch } from 'vue';
+import { fetchVersion, fetchVersions } from '@/api/article';
+import ArticleDiff from './ArticleDiff.vue';
+import ArticleText from './ArticleText.vue';
+import ArticleSource from './ArticleSource.vue';
+import { articleSections, hasSeparateSummary } from '@/utils/articleBody';
+import { dateText } from '@/utils/format';
+
+const shown = defineModel({ type: Boolean, required: true });
+const props = defineProps({ id: { type: [Number, String], required: true } });
+const versions = ref([]);
+const from = ref(null);
+const to = ref(null);
+const before = ref(null);
+const after = ref(null);
+const loading = ref(false);
+const error = ref('');
+let requestNumber = 0;
+
+async function load(task, apply) {
+  const number = ++requestNumber;
+  loading.value = true;
+  error.value = '';
+  try {
+    const data = await task();
+    if (number === requestNumber) apply(data);
+  } catch {
+    if (number === requestNumber) error.value = '版本加载失败，请重试。';
+  } finally {
+    if (number === requestNumber) loading.value = false;
+  }
+}
+
+watch([shown, () => props.id], ([visible, id]) => {
+  requestNumber += 1;
+  if (!visible) return;
+  versions.value = [];
+  before.value = after.value = null;
+  load(() => fetchVersions(id), (history) => {
+    versions.value = history;
+    to.value = history[0]?.version;
+    from.value = history[1]?.version;
+  });
+}, { immediate: true });
+const read = (version) => load(() => fetchVersion(props.id, version), (row) => {
+  before.value = null;
+  after.value = row;
+});
+const compare = () => load(() => Promise.all([fetchVersion(props.id, from.value), fetchVersion(props.id, to.value)]),
+  (rows) => { [before.value, after.value] = rows; });
+</script>
+
+<style scoped>
+.version-list li { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.row-actions { margin-top: 16px; }
+.el-select { width: 110px; }
+.historical-text { padding-top: 18px; }
+</style>

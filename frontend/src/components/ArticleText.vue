@@ -9,14 +9,16 @@
       <ul v-else-if="block.type === 'list'">
         <li v-for="(line, lineIndex) in block.lines" :key="lineIndex">
           <template v-for="(part, i) in inlineParts(line)" :key="i">
-            <a v-if="part.url" :href="part.url" target="_blank" rel="noopener noreferrer">{{ part.text }}</a>
+            <InternalArticleLink v-if="part.articleId" :id="part.articleId" :text="part.text" />
+          <a v-else-if="part.url" :href="part.url" target="_blank" rel="noopener noreferrer">{{ part.text }}</a>
             <strong v-else-if="part.bold">{{ part.text }}</strong><template v-else>{{ part.text }}</template>
           </template>
         </li>
       </ul>
       <component :is="block.type === 'quote' ? 'blockquote' : 'p'" v-else>
         <template v-for="(part, i) in inlineParts(block.lines.join('\n'))" :key="i">
-          <a v-if="part.url" :href="part.url" target="_blank" rel="noopener noreferrer">{{ part.text }}</a>
+          <InternalArticleLink v-if="part.articleId" :id="part.articleId" :text="part.text" />
+          <a v-else-if="part.url" :href="part.url" target="_blank" rel="noopener noreferrer">{{ part.text }}</a>
           <strong v-else-if="part.bold">{{ part.text }}</strong><template v-else>{{ part.text }}</template>
         </template>
       </component>
@@ -26,6 +28,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import InternalArticleLink from './InternalArticleLink.vue';
 import { inlineParts } from '@/utils/articleBody';
 
 const props = defineProps({

@@ -42,10 +42,11 @@ export function inlineParts(text) {
   let end = 0;
   const marks = /\*\*([^*\n]+)\*\*|(?<!!)\[([^\]\n]+)\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/g;
   for (const match of text.matchAll(marks)) {
+    const articleId = match[3]?.match(/^#\/article\/([1-9]\d*)$/)?.[1];
     const url = match[3] && safeUrl(match[3]);
-    if (!match[1] && !url) continue;
+    if (!match[1] && !articleId && !url) continue;
     if (match.index > end) parts.push({ text: text.slice(end, match.index) });
-    parts.push(match[1] ? { text: match[1], bold: true } : { text: match[2], url });
+    parts.push(match[1] ? { text: match[1], bold: true } : { text: match[2], articleId, url });
     end = match.index + match[0].length;
   }
   if (end < text.length) parts.push({ text: text.slice(end) });

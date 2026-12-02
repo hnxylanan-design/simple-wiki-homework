@@ -5,7 +5,9 @@
       <form class="search-form" role="search" @submit.prevent="search">
         <el-input v-model="keyword" :prefix-icon="Search" aria-label="搜索词条" placeholder="输入词条标题或摘要中的关键词" maxlength="100" clearable size="large" @clear="search" />
         <el-button native-type="submit" type="primary" size="large">搜索</el-button>
+        <el-button size="large" @click="resetFilters">重置</el-button>
       </form>
+      <p class="meta search-hint">按词条标题或摘要关键词检索</p>
     </div>
 
     <div class="filter-bar categories" aria-label="按分类筛选">
@@ -19,7 +21,7 @@
       <h2>{{ route.query.q ? '搜索结果' : '浏览词条' }}</h2>
       <div class="result-meta">
         <span>共 {{ page.total }} 条</span>
-        <el-button v-if="categoryId || route.query.q" link type="primary" @click="resetFilters">重置</el-button>
+        <el-button v-if="categoryId || route.query.q" link type="primary" @click="resetFilters">重置筛选</el-button>
       </div>
     </div>
 
@@ -30,7 +32,7 @@
             <div class="title-line">
               <h3 class="serif-heading"><RouterLink :to="articleLink(row.id)">{{ row.title }}</RouterLink></h3>
               <span v-if="row.categoryName" class="chip">{{ row.categoryName }}</span>
-              <span class="meta">{{ row.sourceUrl ? '百科采集' : '原创投稿' }}</span>
+              <span class="meta">{{ row.aliases ? `别名：${row.aliases}` : (row.sourceUrl ? '百科采集' : '原创投稿') }}</span>
             </div>
             <p class="result-summary">{{ row.summary }}</p>
             <div class="row-actions">
@@ -40,7 +42,10 @@
           </article>
         </li>
       </ul>
-      <el-empty v-else-if="!page.loading" description="没有找到符合条件的词条" :image-size="82" />
+      <el-empty v-else-if="!page.loading" :description="queryText ? `未找到与「${queryText}」相关的词条` : '没有找到符合条件的词条'" :image-size="82">
+        <p v-if="categoryId" class="meta">当前分类：{{ appState.categories.find((item) => item.id === categoryId)?.name }}</p>
+        <el-button v-if="categoryId || queryText" type="primary" @click="resetFilters">重置搜索与分类</el-button>
+      </el-empty>
     </div>
 
     <WikiPager v-if="page.total" :page="page" @turn="turn(...$event)" />
@@ -124,6 +129,7 @@ watch([queryText, () => route.query.category, currentPage, pageSize, () => appSt
 </script>
 
 <style scoped>
+.search-hint { margin-top: 7px; }
 .search-panel { padding: 20px clamp(16px, 4vw, 46px) 22px; border-radius: 6px; background: #f1ede4; }
 .search-panel h1 { font-size: clamp(24px, 3.2vw, 32px); margin-bottom: 13px; }
 .search-form { display: flex; }

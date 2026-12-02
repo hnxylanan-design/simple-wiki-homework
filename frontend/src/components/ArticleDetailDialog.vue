@@ -12,6 +12,8 @@
         <span>审核员 {{ row.reviewerName || row.reviewerUsername || '—' }}</span>
         <span>审核于 {{ dateText(row.reviewedAt) }}</span>
       </div>
+      <p v-if="row.aliases" class="meta">常用别名：{{ row.aliases }}</p>
+      <dl v-if="Object.keys(row.basicInfo || {}).length"><div v-for="(value, key) in row.basicInfo" :key="key"><strong>{{ key }}</strong> {{ value }}</div></dl>
       <el-alert v-if="row.rejectReason" class="reject-note" type="error" title="驳回意见" :description="row.rejectReason" :closable="false" show-icon />
       <p v-if="hasSeparateSummary(row)" class="overview-text">{{ row.summary }}</p>
       <ArticleText :sections="sections" id-prefix="preview-" />
