@@ -1,5 +1,7 @@
 import { ElMessage } from 'element-plus';
 import { computed, reactive } from 'vue';
+import { fetchEditorApplications } from '@/api/application';
+import { fetchReports, fetchUnread } from '@/api/activity';
 import { fetchCurrentUser } from '@/api/auth';
 import { fetchPendingPage, offlineArticle } from '@/api/article';
 import { fetchCategories } from '@/api/category';
@@ -17,6 +19,9 @@ export const appState = reactive({
   categories: [],
   categoriesReady: false,
   pendingTotal: 0,
+  pendingReports: 0,
+  pendingApplications: 0,
+  unread: 0,
   loginVisible: false,
   detail: { visible: false, row: null, actions: null },
   revisionDraft: null,
@@ -28,7 +33,7 @@ export const appState = reactive({
   },
   isEditor: computed(() => appState.user.role === 'EDITOR'),
   isReviewer: computed(() => appState.user.role === 'REVIEWER'),
-  roleLabel: computed(() => (appState.isEditor ? '编辑者' : appState.isReviewer ? '审核员' : '游客'))
+  roleLabel: computed(() => ({ EDITOR: '编辑者', REVIEWER: '审核员', USER: '普通用户', GUEST: '游客' }[appState.user.role]))
 });
 
 let identityVersion = 0;
@@ -40,7 +45,7 @@ export function changeUser(identity) {
   ++identityVersion;
   appState.sessionVersion += 1;
   appState.user = identity || createGuestUser();
-  appState.pendingTotal = 0;
+  appState.pendingTotal = appState.pendingApplications = appState.pendingReports = appState.unread = 0;
   ++pendingSerial;
   appState.revisionDraft = null;
   closeRecordDetail();
@@ -77,6 +82,38 @@ export async function refreshPendingTotal() {
   } catch {
     // 错误已由拦截器提示。
   }
+}
+
+export async function refreshIdentity() {
+  const version = identityVersion;
+  try {
+    const identity = await fetchCurrentUser();
+    if (version !== identityVersion) return;
+    if (identity.username !== appState.user.username || identity.role !== appState.user.role
+        || identity.authenticated !== appState.user.authenticated) changeUser(identity);
+    else appState.user = identity;
+  } catch { /* 请求层已提示。 */ }
+}
+
+export async function refreshUnread() {
+  const version = identityVersion;
+  if (!appState.user.authenticated) return;
+  try {
+    const unread = await fetchUnread();
+    if (version === identityVersion) appState.unread = unread;
+  } catch { /* 请求层已提示。 */ }
+}
+
+export async function refreshGovernanceCounts() {
+  if (!appState.isReviewer) return;
+  const version = identityVersion;
+  const results = await Promise.allSettled([
+    fetchReports({ status: 'PENDING', size: 1 }),
+    fetchEditorApplications({ status: 'PENDING', size: 1 })
+  ]);
+  if (identityVersion !== version) return;
+  if (results[0].status === 'fulfilled') appState.pendingReports = results[0].value.total;
+  if (results[1].status === 'fulfilled') appState.pendingApplications = results[1].value.total;
 }
 
 export function openLogin() {
@@ -118,7 +155,7 @@ export async function initApp() {
     appState.authReady = true;
   }
   await Promise.all([
-    loadCategories(),
+    loadCategories(), refreshUnread(), refreshGovernanceCounts(),
     appState.isReviewer ? refreshPendingTotal() : Promise.resolve()
   ]);
 }

@@ -1,7 +1,11 @@
 <template>
   <el-dialog v-model="appState.loginVisible" title="账号登录" width="430px" @opened="handleOpened">
     <el-form ref="loginForm" :model="credentials" :rules="loginRules" label-position="top" @submit.prevent="submitLogin">
-      <el-form-item label="账号" prop="username">
+      <nav class="login-tabs" aria-label="登录与注册">
+        <span class="active">账号登录</span>
+        <RouterLink :to="{ name: 'register' }" @click="appState.loginVisible = false">注册新账号</RouterLink>
+      </nav>
+      <el-form-item label="账号或邮箱" prop="username">
         <el-input v-model="credentials.username" autocomplete="username" />
       </el-form-item>
       <el-form-item label="密码" prop="password">
@@ -24,7 +28,7 @@ import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { login } from '@/api/auth';
-import { appState, changeUser, refreshPendingTotal } from '@/stores/appState';
+import { appState, changeUser, refreshGovernanceCounts, refreshPendingTotal, refreshUnread } from '@/stores/appState';
 import { DEMO_USERNAMES } from '@/utils/format';
 import { runGuarded } from '@/utils/validation';
 
@@ -58,16 +62,15 @@ function submitLogin() {
       credentials.password = '';
       appState.loginVisible = false;
       ElMessage.success('登录成功');
-      const requiredRole = { edit: 'EDITOR', submissions: 'EDITOR', review: 'REVIEWER' }[route.name];
+      const requiredRole = { edit: 'EDITOR', submissions: 'EDITOR', review: 'REVIEWER', 'review-reports': 'REVIEWER', 'review-qualifications': 'REVIEWER' }[route.name];
       if (requiredRole && identity.role !== requiredRole) {
         const destination = appState.isEditor ? 'edit' : appState.isReviewer ? 'review' : 'browse';
         const label = { edit: '创作中心', review: '审核管理', browse: '首页' }[destination];
         ElMessage.info(`当前账号无法进入此页面，已为你打开${label}`);
         await router.replace({ name: destination });
       }
-      if (appState.isReviewer) {
-        await refreshPendingTotal();
-      }
+      if (route.name === 'register') await router.replace({ name: 'personal' });
+      await Promise.all([refreshUnread(), refreshGovernanceCounts(), refreshPendingTotal()]);
     },
     { form: loginForm.value }
   );
@@ -75,6 +78,9 @@ function submitLogin() {
 </script>
 
 <style scoped>
+.login-tabs { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.login-tabs > * { padding: 7px; }
+.login-tabs .active { border-bottom: 2px solid var(--accent); color: var(--accent); }
 .quick {
   display: flex;
   flex-wrap: wrap;

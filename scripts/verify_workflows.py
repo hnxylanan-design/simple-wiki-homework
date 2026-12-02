@@ -87,11 +87,108 @@ def phase_one(origin):
     return published["id"]
 
 
+def phase_two(origin, article_id):
+    reader, second, reviewer, guest = (Client(origin) for _ in range(4))
+    stamp = str(time.time_ns())
+    name = "flow_" + stamp
+    password = "Demo-verify-2026"
+    email = name + "@example.test"
+    fields = {"username": name, "email": email, "password": password}
+    assert reader.call("/api/auth/register", fields, status=201)["role"] == "USER"
+    guest.call("/api/auth/register", fields, status=409)
+    second.call("/api/auth/register", {**fields, "username": "other_" + stamp,
+                "email": "other_" + email}, status=201)
+    profile = reader.call("/api/auth/profile", {"displayName": "流程演示读者", "email": email}, method="PUT")
+    assert profile["displayName"] == "流程演示读者"
+    reader.call("/api/auth/password", {"currentPassword": "wrong", "newPassword": password + "!"}, method="PUT", status=400)
+    reader.call("/api/auth/password", {"currentPassword": password, "newPassword": password + "!"}, method="PUT")
+    reader.call("/api/auth/logout", method="POST")
+    assert reader.login(email, password + "!")["username"] == name
+    reviewer.login("reviewer01")
+    portal = "/api/editor-applications"
+    first = reader.call(portal, {"reason": "先验证撤回申请"}, status=201)
+    second.call(f"{portal}/{first['id']}/withdraw", method="POST", status=404)
+    reader.call(f"{portal}/{first['id']}/withdraw", method="POST")
+    assert reader.call(portal + "/mine")[0]["status"] == "WITHDRAWN"
+    rejected = reader.call(portal, {"reason": "先验证审批驳回"}, status=201)
+    reviewer.call(f"{portal}/{rejected['id']}/reject", {"reason": "请补充资料"})
+    assert reader.call(portal + "/mine")[0]["status"] == "REJECTED"
+    application = reader.call(portal, {"reason": "申请整理百科词条"}, status=201)
+    reader.call(portal, {"reason": "重复申请"}, status=409)
+    reader.call(f"{portal}/{application['id']}/approve", method="POST", status=403)
+    snapshot = guest.call(f"/api/articles/{article_id}")
+    endpoint = f"/api/articles/{article_id}/revisions"
+    revision = {"baseVersion": snapshot["version"], "changeNote": "获批后修订", "draft": False,
+                "content": {**snapshot, "body": snapshot["body"] + "\n\n通过编辑资格后的修订"}}
+    reader.call(endpoint, revision, status=403)
+    assert any(row["id"] == application["id"] for row in reviewer.call(portal + "?status=PENDING")["records"])
+    reviewer.call(f"{portal}/{application['id']}/approve", method="POST")
+    change = reader.call(endpoint, revision)
+    assert reader.call("/api/auth/me")["role"] == "EDITOR"
+    reviewer.call(f"/api/articles/{change['id']}/approve", method="POST")
+    assert "通过编辑资格后的修订" in guest.call(f"/api/articles/{article_id}")["body"]
+    reviewer.call(f"{portal}/editors/{name}/revoke", {"reason": "演示撤销权限"})
+    reader.call(endpoint, revision, status=403)
+    assert reader.call(portal + "/mine")[0]["status"] == "REVOKED"
+    assert reader.call("/api/auth/me")["role"] == "USER"
+
+    favorites = "/api/me/favorites"
+    reader.call(f"{favorites}/{article_id}", method="POST")
+    reader.call("/api/me/favorite-groups", {"name": "课程复习"})
+    group = reader.call("/api/me/favorite-groups")[0]["id"]
+    second.call(f"/api/me/favorite-groups/{group}", {"name": "他人"}, method="PUT", status=404)
+    reader.call(f"/api/me/favorite-groups/{group}", {"name": "百科复习"}, method="PUT")
+    reader.call(f"{favorites}/{article_id}", {"groupId": group, "note": "复习备注"}, method="PUT")
+    assert reader.call(f"{favorites}?groupId={group}")["records"][0]["note"] == "复习备注"
+    assert second.call(favorites)["total"] == 0
+    reader.call(f"/api/me/favorite-groups/{group}", method="DELETE")
+    assert reader.call(f"{favorites}?groupId=0")["total"] == 1
+    reader.call(f"/api/me/history/{article_id}", method="POST")
+    assert reader.call("/api/me/history")["records"][0]["articleId"] == article_id
+    reader.call("/api/me/history", method="DELETE")
+    assert reader.call("/api/me/history")["total"] == 0
+
+    comments = f"/api/articles/{article_id}/comments"
+    guest.call(comments, {"content": "游客评论"}, status=401)
+    reader.call(comments, {"content": "讨论区联调意见"})
+    comment = guest.call(comments)["records"][0]
+    assert not comment["owned"] and comment["content"] == "讨论区联调意见"
+    second.call(f"/api/comments/{comment['id']}/like", {"liked": True}, method="PUT")
+    second.call(f"/api/comments/{comment['id']}/like", {"liked": True}, method="PUT")
+    assert second.call(comments)["records"][0]["likes"] == 1
+    second.call(f"/api/comments/{comment['id']}", method="DELETE", status=403)
+    reader.call(f"/api/comments/{comment['id']}", method="DELETE")
+    assert guest.call(comments)["total"] == 0
+
+    feedback = f"/api/articles/{article_id}/reports"
+    for kind, status in (("CORRECTION", "RESOLVED"), ("REPORT", "DISMISSED")):
+        reader.call(feedback, {"kind": kind, "description": f"验证 {kind} 的反馈流程"})
+        report = reader.call("/api/me/reports")["records"][0]
+        assert report["status"] == "PENDING"
+        second.call("/api/reports?status=PENDING", status=403)
+        handler = f"/api/reports/{report['id']}/handle"
+        reader.call(handler, {"status": status, "feedback": "越权操作"}, status=403)
+        reviewer.call(handler, {"status": status, "feedback": "已核对并记录结果"})
+        reviewer.call(handler, {"status": status, "feedback": "重复处理"}, status=409)
+        assert reader.call("/api/me/reports")["records"][0]["status"] == status
+    assert any(row["destination"] == "REPORTS" and "已核对" in row["message"]
+               for row in reader.call("/api/me/notifications")["records"])
+    assert reader.call("/api/me/notifications/unread") >= 6
+    assert second.call("/api/me/notifications/unread") == 0
+    reader.call("/api/me/notifications/read", method="POST")
+    assert reader.call("/api/me/notifications/unread") == 0
+    print("通过 阶段二，注册、改资料密码、申请撤回与审批撤销、修订发布、收藏历史、评论点赞、纠错举报反馈与通知")
+    return article_id
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:8080")
+    parser.add_argument("--through", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()
-    phase_one(args.origin)
+    article_id = phase_one(args.origin)
+    if args.through >= 2:
+        phase_two(args.origin, article_id)
 
 
 if __name__ == "__main__":

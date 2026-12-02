@@ -8,11 +8,13 @@
         <RouterLink :to="{ name: 'edit' }">新建投稿</RouterLink>
         <RouterLink :to="{ name: 'submissions' }">我的投稿</RouterLink>
       </nav>
-      <nav v-else-if="workspace" class="header-nav" aria-label="审核管理">
+      <nav v-else-if="workspace === '审核工作台'" class="header-nav" aria-label="审核管理">
         <RouterLink :to="{ name: 'review' }">
           词条审核 <span v-if="appState.pendingTotal" class="pending-count">{{ appState.pendingTotal }}</span>
         </RouterLink>
-        <a v-if="appState.isReviewer" href="#category-panel" @click.prevent="showCategories">分类维护</a>
+        <RouterLink :to="{ name: 'review-reports' }">纠错举报<span v-if="appState.pendingReports" class="pending-count">{{ appState.pendingReports }}</span></RouterLink>
+        <RouterLink :to="{ name: 'review-qualifications' }">资格审批<span v-if="appState.pendingApplications" class="pending-count">{{ appState.pendingApplications }}</span></RouterLink>
+        <a v-if="appState.isReviewer && route.name === 'review'" href="#category-panel" @click.prevent="showCategories">分类维护</a>
       </nav>
       <form v-else-if="route.name === 'article'" class="header-search" role="search" @submit.prevent="search">
         <el-input v-model="keyword" :prefix-icon="Search" aria-label="搜索词条" placeholder="搜索词条…" maxlength="100" clearable @clear="search" />
@@ -23,8 +25,9 @@
         <RouterLink v-if="workspace" class="return-home" :to="{ name: 'browse' }">返回首页</RouterLink>
         <RouterLink v-else-if="appState.isEditor" :to="{ name: 'edit' }">创作中心</RouterLink>
         <RouterLink v-else-if="appState.isReviewer" :to="{ name: 'review' }">
-          审核管理 <span v-if="appState.pendingTotal" class="pending-count">{{ appState.pendingTotal }}</span>
+          审核工作台 <span v-if="appState.pendingTotal" class="pending-count">{{ appState.pendingTotal }}</span>
         </RouterLink>
+        <RouterLink v-if="appState.user.authenticated && route.name !== 'personal'" :to="{ name: 'personal' }">个人中心</RouterLink>
         <el-dropdown v-if="appState.user.authenticated" trigger="click" @command="handleLogout">
           <button type="button" class="account-trigger">
             {{ appState.user.displayName }}<span class="account-role"> · {{ appState.roleLabel }}</span>
@@ -34,7 +37,10 @@
             <el-dropdown-menu><el-dropdown-item command="logout">退出登录</el-dropdown-item></el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-button v-else plain type="primary" @click="openLogin">登录</el-button>
+        <template v-else>
+          <RouterLink v-if="route.name !== 'register'" :to="{ name: 'register' }">注册</RouterLink>
+          <el-button plain type="primary" @click="openLogin">登录</el-button>
+        </template>
       </div>
     </div>
   </header>
@@ -83,7 +89,7 @@ function handleLogout() {
 .brand { font: 750 27px/1.1 var(--serif); white-space: nowrap; color: var(--ink); }
 .brand:hover { text-decoration: none; color: var(--accent); }
 .workspace-label { padding-left: clamp(10px, 1.7vw, 20px); border-left: 1px solid var(--rule); color: var(--muted); white-space: nowrap; }
-.header-nav { display: flex; gap: 20px; align-self: stretch; }
+.header-nav { display: flex; flex-wrap: wrap; gap: 6px 16px; align-self: stretch; }
 .header-nav a { display: flex; align-items: center; gap: 5px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .header-nav .router-link-exact-active { border-bottom-color: var(--accent); font-weight: 600; }
 .header-search { flex: 1; max-width: 650px; display: flex; gap: 6px; min-width: 0; }
@@ -99,7 +105,7 @@ function handleLogout() {
   .account-role { display: none; }
 }
 @media (max-width: 410px) {
-  .workspace-label { font-size: 12px; }
+  .workspace-label { display: none; }
   .account { gap: 8px; }
 }
 </style>

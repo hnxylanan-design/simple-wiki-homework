@@ -15,3 +15,14 @@ export function dayText(value) {
 export function dateText(value) {
   return value ? value.replace('T', ' ').slice(0, 19) : '—';
 }
+
+export const APPLICATION_STATUSES = {
+  PENDING: { label: '待审批', className: 'chip--pending' },
+  APPROVED: { label: '已授权', className: 'chip--published' },
+  REJECTED: { label: '已驳回', className: 'chip--rejected' },
+  WITHDRAWN: { label: '已撤回', className: 'chip--draft' },
+  REVOKED: { label: '资格已撤销', className: 'chip--rejected' }
+};
+
+export const reportStates = { PENDING: '待处理', RESOLVED: '已处理', DISMISSED: '已关闭' };
+export const reportKinds = { CORRECTION: '内容纠错', REPORT: '举报' };

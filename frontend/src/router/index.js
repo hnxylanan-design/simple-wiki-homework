@@ -4,6 +4,10 @@ import ArticleView from '@/views/ArticleView.vue';
 import EditView from '@/views/EditView.vue';
 import SubmissionsView from '@/views/SubmissionsView.vue';
 import ReviewView from '@/views/ReviewView.vue';
+import RegisterView from '@/views/RegisterView.vue';
+import PersonalView from '@/views/PersonalView.vue';
+import ReviewReportsView from '@/views/ReviewReportsView.vue';
+import ReviewApplicationsView from '@/views/ReviewApplicationsView.vue';
 
 const routes = [
   { path: '/', redirect: () => {
@@ -14,7 +18,11 @@ const routes = [
   { path: '/article/:id(\\d+)', name: 'article', component: ArticleView, meta: { title: '词条详情' } },
   { path: '/edit', name: 'edit', component: EditView, meta: { title: '新建词条投稿', workspace: '创作中心' } },
   { path: '/edit/submissions', name: 'submissions', component: SubmissionsView, meta: { title: '我的投稿', workspace: '创作中心' } },
-  { path: '/review', name: 'review', component: ReviewView, meta: { title: '审核管理', workspace: '审核管理' } },
+  { path: '/review', name: 'review', component: ReviewView, meta: { title: '审核管理', workspace: '审核工作台' } },
+  { path: '/register', name: 'register', component: RegisterView, meta: { title: '注册新账号' } },
+  { path: '/me', name: 'personal', component: PersonalView, meta: { title: '个人中心', workspace: '个人中心' } },
+  { path: '/review/reports', name: 'review-reports', component: ReviewReportsView, meta: { title: '纠错举报', workspace: '审核工作台' } },
+  { path: '/review/qualifications', name: 'review-qualifications', component: ReviewApplicationsView, meta: { title: '资格审批', workspace: '审核工作台' } },
   { path: '/:pathMatch(.*)*', redirect: { name: 'browse' } }
 ];
 

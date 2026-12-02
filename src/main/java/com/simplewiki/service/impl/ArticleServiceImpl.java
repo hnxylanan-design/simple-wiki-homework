@@ -14,6 +14,7 @@ import com.simplewiki.dto.RevisionRequest;
 import com.simplewiki.dto.SubmitArticleRequest;
 import com.simplewiki.entity.ArticleVersion;
 import com.simplewiki.mapper.ArticleVersionMapper;
+import com.simplewiki.mapper.ActivityMapper;
 import com.simplewiki.vo.VersionDetailVO;
 import com.simplewiki.entity.ArticleEntity;
 import com.simplewiki.entity.ArticleStatus;
@@ -42,6 +43,7 @@ public class ArticleServiceImpl implements ArticleService {
     private final ArticleMapper articles;
     private final CategoryMapper categories;
     private final ArticleVersionMapper versions;
+    private final ActivityMapper activity;
     private final ObjectMapper json;
 
     private LambdaQueryWrapper<ArticleEntity> published(String keyword, Long categoryId) {
@@ -346,6 +348,14 @@ public class ArticleServiceImpl implements ArticleService {
             throw stateError(id, "仅待审核词条可以审核");
         }
         ArticleEntity row = articles.selectById(id);
+        if (row.getAuthorUsername() != null) {
+            boolean approved = status == ArticleStatus.PUBLISHED;
+            activity.notifyUser(row.getAuthorUsername(), "《" + row.getTitle() + "》的"
+                    + (row.getRevisionOf() == null ? "投稿" : "修订")
+                    + (approved ? "已通过并发布。" : "被驳回：" + reason),
+                    approved ? "ARTICLE" : "SUBMISSIONS",
+                    approved ? (row.getRevisionOf() == null ? row.getId() : row.getRevisionOf()) : null);
+        }
         return submission(row, categoryName(row));
     }
 

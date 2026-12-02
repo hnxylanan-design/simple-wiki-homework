@@ -14,3 +14,8 @@ export function login(credentials) {
 export function logout() {
   return request.post('/api/auth/logout');
 }
+
+export const register = (fields) => request.post('/api/auth/register', fields);
+export const fetchProfile = () => request.get('/api/auth/profile');
+export const updateProfile = (fields) => request.put('/api/auth/profile', fields);
+export const updatePassword = (fields) => request.put('/api/auth/password', fields);

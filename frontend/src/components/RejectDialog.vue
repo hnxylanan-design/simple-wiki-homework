@@ -1,15 +1,15 @@
 <template>
-  <el-dialog v-model="visible" :title="rejection.baseVersion ? '驳回词条修订' : '驳回词条'" width="460px" @opened="rejectForm?.clearValidate()">
+  <el-dialog v-model="visible" :title="title || (rejection.baseVersion ? '驳回词条修订' : '驳回词条')" width="460px" @opened="rejectForm?.clearValidate()">
     <el-form ref="rejectForm" :model="rejection" :rules="rejectRules" label-position="top" @submit.prevent="submitReject">
       <p v-if="rejection.baseVersion" class="review-impact">驳回后，公开页继续展示当前已发布版本。</p>
-      <div class="row-actions">
+      <div v-if="!title" class="row-actions">
         <el-button v-for="reason in reasons" :key="reason" size="small" @click="rejection.reason = reason">{{ reason }}</el-button>
       </div>
-      <el-form-item :label="`驳回原因 · ${rejection.title}`" prop="reason">
+      <el-form-item :label="`${rejection.username ? '撤销原因' : '驳回原因'} · ${rejection.title}`" prop="reason">
         <el-input v-model="rejection.reason" type="textarea" :rows="4" maxlength="500" show-word-limit />
       </el-form-item>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="danger" native-type="submit" :loading="loading">确认驳回</el-button>
+      <el-button type="danger" native-type="submit" :loading="loading">{{ rejection.username ? '确认撤销' : '确认驳回' }}</el-button>
     </el-form>
   </el-dialog>
 </template>
@@ -19,6 +19,7 @@ import { computed, ref } from 'vue';
 import { requiredText } from '@/utils/validation';
 
 const props = defineProps({
+  title: { type: String, default: '' },
   modelValue: {
     type: Boolean,
     required: true

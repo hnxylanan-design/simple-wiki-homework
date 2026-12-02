@@ -7,6 +7,7 @@
         <button v-for="section in sections" :key="section.id" class="contents-link" :class="{ active: section.id === activeSection }" @click="jump(section.id)">
           {{ section.title }}
         </button>
+        <button class="contents-link" :class="{ active: activeSection === 'discussion' }" @click="jump('discussion')">讨论区</button>
       </template>
       <RouterLink class="back-link" :to="backLink"><el-icon><ArrowLeft /></el-icon> 返回词条列表</RouterLink>
     </aside>
@@ -24,6 +25,7 @@
         <div class="article-title">
           <h1 id="overview" tabindex="-1">{{ row.title }}</h1>
           <div class="article-actions row-actions">
+            <ArticleActions :id="row.id" :title="row.title" />
             <RouterLink v-if="appState.isEditor" class="el-button" :to="{ name: 'edit', query: { revise: row.id } }">发起修订</RouterLink>
             <el-button @click="historyVisible = true">历史版本 v{{ row.version }}</el-button>
           </div>
@@ -43,6 +45,7 @@
         <button class="filter-button" :aria-pressed="activeSection === 'overview'" @click="jump('overview')">词条概述</button>
         <button v-for="section in sections" :key="section.id" class="filter-button" :aria-pressed="section.id === activeSection"
           @click="jump(section.id)">{{ section.title }}</button>
+        <button class="filter-button" :aria-pressed="activeSection === 'discussion'" @click="jump('discussion')">讨论区</button>
       </details>
       <aside v-if="Object.keys(row.basicInfo || {}).length" class="info-card" aria-label="基础信息">
         <h2 class="serif-heading">基础信息</h2>
@@ -51,6 +54,7 @@
       <p v-if="hasSeparateSummary(row)" class="overview-text">{{ row.summary }}</p>
       <ArticleText :sections="sections" />
       <ArticleSource :url="row.sourceUrl" />
+      <ArticleDiscussion :id="row.id" />
       <VersionHistory v-model="historyVisible" :id="row.id" />
     </article>
   </div>
@@ -61,6 +65,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft } from '@element-plus/icons-vue';
 import { fetchPublicDetail } from '@/api/article';
+import ArticleActions from '@/components/ArticleActions.vue';
+import ArticleDiscussion from '@/components/ArticleDiscussion.vue';
 import VersionHistory from '@/components/VersionHistory.vue';
 import ArticleText from '@/components/ArticleText.vue';
 import ArticleSource from '@/components/ArticleSource.vue';
@@ -115,8 +121,9 @@ function updateActiveSection() {
     if (!row.value) return;
     const atBottom = window.scrollY > 0
       && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-    const visible = sections.value.findLast(({ id }) => document.getElementById(id)?.getBoundingClientRect().top <= 48);
-    activeSection.value = (atBottom ? sections.value.at(-1)?.id : visible?.id) || 'overview';
+    const landmarks = [...sections.value, { id: 'discussion' }];
+    const visible = landmarks.findLast(({ id }) => document.getElementById(id)?.getBoundingClientRect().top <= 48);
+    activeSection.value = (atBottom ? 'discussion' : visible?.id) || 'overview';
   });
 }
 

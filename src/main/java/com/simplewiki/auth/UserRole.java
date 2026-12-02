@@ -1,10 +1,11 @@
 package com.simplewiki.auth;
 
 /**
- * 系统首版支持的三类角色。
+ * 系统支持的访问角色。
  */
 public enum UserRole {
     GUEST("游客"),
+    USER("普通用户"),
     EDITOR("编辑者"),
     REVIEWER("审核员");
 
