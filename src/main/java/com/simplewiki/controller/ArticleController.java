@@ -7,6 +7,7 @@ import com.simplewiki.common.PageResult;
 import com.simplewiki.common.Result;
 import com.simplewiki.dto.RejectArticleRequest;
 import com.simplewiki.dto.SubmitArticleRequest;
+import com.simplewiki.entity.ArticleStatus;
 import com.simplewiki.service.ArticleService;
 import com.simplewiki.vo.ArticleDetailVO;
 import com.simplewiki.vo.ArticlePublicVO;
@@ -64,8 +65,10 @@ public class ArticleController {
     @GetMapping("/mine")
     @RequireRole(UserRole.EDITOR)
     public Result<PageResult<ArticleSubmissionVO>> mine(@RequestParam(defaultValue = "1") long current,
-            @RequestParam(defaultValue = "10") long size, HttpServletRequest request) {
-        return Result.success(articles.mine(current, size, auth.currentUser(request)));
+            @RequestParam(defaultValue = "10") long size, @RequestParam(required = false) ArticleStatus status,
+            @RequestParam(defaultValue = "") String q, @RequestParam(required = false) Long categoryId,
+            HttpServletRequest request) {
+        return Result.success(articles.mine(current, size, auth.currentUser(request), status, q, categoryId));
     }
 
     @GetMapping("/pending")
@@ -73,6 +76,15 @@ public class ArticleController {
     public Result<PageResult<ArticleSubmissionVO>> pending(@RequestParam(defaultValue = "1") long current,
                                                            @RequestParam(defaultValue = "10") long size) {
         return Result.success(articles.pending(current, size));
+    }
+
+    @GetMapping("/review")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<PageResult<ArticleSubmissionVO>> reviewPage(
+            @RequestParam(defaultValue = "1") long current, @RequestParam(defaultValue = "10") long size,
+            @RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) Long categoryId) {
+        return Result.success(articles.reviewPage(current, size, status, q, categoryId));
     }
 
     @PostMapping("/{id}/approve")
@@ -93,5 +105,18 @@ public class ArticleController {
     public Result<Void> offline(@PathVariable long id) {
         articles.offline(id);
         return Result.success("已下架词条", null);
+    }
+
+    @PostMapping("/{id}/withdraw")
+    @RequireRole(UserRole.EDITOR)
+    public Result<Void> withdraw(@PathVariable long id, HttpServletRequest request) {
+        articles.withdraw(id, auth.currentUser(request));
+        return Result.success("已撤回投稿", null);
+    }
+
+    @PostMapping("/{id}/restore")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<ArticleSubmissionVO> restore(@PathVariable long id) {
+        return Result.success(articles.restore(id));
     }
 }

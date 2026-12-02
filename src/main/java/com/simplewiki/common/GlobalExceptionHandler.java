@@ -8,6 +8,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
@@ -27,6 +28,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<Result<Void>> badRequest(Exception ex) {
         return ResponseEntity.badRequest().body(Result.error(400, "请求内容或参数格式有误"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<Void>> uploadTooLarge() {
+        return ResponseEntity.badRequest().body(Result.error(400, "图片大小不能超过 5 MB"));
     }
 
     @ExceptionHandler(Exception.class)

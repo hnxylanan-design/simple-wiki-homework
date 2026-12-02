@@ -112,10 +112,17 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     @Override
-    public PageResult<ArticleSubmissionVO> mine(long current, long size, UserSession author) {
-        return submissionPage(current, size, Wrappers.<ArticleEntity>lambdaQuery()
+    public PageResult<ArticleSubmissionVO> mine(long current, long size, UserSession author, ArticleStatus status,
+                                                String keyword, Long categoryId) {
+        LambdaQueryWrapper<ArticleEntity> query = Wrappers.<ArticleEntity>lambdaQuery()
                 .eq(ArticleEntity::getAuthorUsername, author.username())
-                .orderByDesc(ArticleEntity::getCreatedAt, ArticleEntity::getId));
+                .eq(status != null, ArticleEntity::getStatus, status)
+                .eq(categoryId != null, ArticleEntity::getCategoryId, categoryId);
+        if (keyword != null && !keyword.isBlank()) {
+            String term = requireText(keyword, "搜索关键词", 100);
+            query.and(match -> match.like(ArticleEntity::getTitle, term).or().like(ArticleEntity::getSummary, term));
+        }
+        return submissionPage(current, size, query.orderByDesc(ArticleEntity::getCreatedAt, ArticleEntity::getId));
     }
 
     @Override
@@ -125,9 +132,22 @@ public class ArticleServiceImpl implements ArticleService {
                 .orderByAsc(ArticleEntity::getCreatedAt, ArticleEntity::getId));
     }
 
+    @Override
+    public PageResult<ArticleSubmissionVO> reviewPage(long current, long size, String status, String keyword,
+                                                      Long categoryId) {
+        if (!Set.of("", "PENDING", "PUBLISHED", "REJECTED", "OFFLINE").contains(status)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "未知的审核状态");
+        }
+        String term = keyword.isBlank() ? "" : requireText(keyword, "搜索关键词", 100);
+        return submissionPage(articles.selectReviewPage(pageRequest(current, size), status, term, categoryId));
+    }
+
     private PageResult<ArticleSubmissionVO> submissionPage(long current, long size,
                                                           LambdaQueryWrapper<ArticleEntity> query) {
-        Page<ArticleEntity> page = articles.selectPage(pageRequest(current, size), query);
+        return submissionPage(articles.selectPage(pageRequest(current, size), query));
+    }
+
+    private PageResult<ArticleSubmissionVO> submissionPage(Page<ArticleEntity> page) {
         Map<Long, String> names = categoryNames(page.getRecords());
         return PageResult.from(page.convert(row -> submission(row, names.get(row.getCategoryId()))));
     }
@@ -175,6 +195,36 @@ public class ArticleServiceImpl implements ArticleService {
         }
     }
 
+    @Override
+    @Transactional
+    public void withdraw(long id, UserSession author) {
+        if (articles.withdraw(id, author.username()) != 0) {
+            return;
+        }
+        ArticleEntity row = articles.selectById(id);
+        if (row == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
+        }
+        if (!author.username().equals(row.getAuthorUsername())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "仅投稿人可以撤回词条");
+        }
+        throw new BusinessException(HttpStatus.CONFLICT, "仅待审核词条可以撤回");
+    }
+
+    @Override
+    @Transactional
+    public ArticleSubmissionVO restore(long id) {
+        ArticleEntity row = articles.selectRawById(id);
+        if (row == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
+        }
+        if (articles.restore(id) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "仅已下架词条可以恢复");
+        }
+        ArticleEntity restored = articles.selectById(id);
+        return submission(restored, categoryName(restored));
+    }
+
     private BusinessException stateError(long id, String message) {
         if (articles.selectById(id) == null) {
             return new BusinessException(HttpStatus.NOT_FOUND, "词条不存在");
@@ -204,7 +254,8 @@ public class ArticleServiceImpl implements ArticleService {
         return new ArticleSubmissionVO(row.getId(), row.getSlug(), row.getTitle(), row.getSummary(),
                 row.getBody(), row.getStatus(), row.getCategoryId(), categoryName, row.getSourceUrl(),
                 row.getAuthorUsername(), row.getAuthorName(), row.getReviewerUsername(), row.getReviewerName(),
-                row.getRejectReason(), row.getCreatedAt(), row.getUpdatedAt(), row.getReviewedAt());
+                row.getRejectReason(), row.getCreatedAt(), row.getUpdatedAt(), row.getReviewedAt(),
+                Integer.valueOf(1).equals(row.getIsDeleted()));
     }
 
     private static String requireText(String raw, String label, int maxLength) {

@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+if [ "$branch" = "main" ] && [ "${ALLOW_MAIN_COMMIT:-0}" != "1" ]; then
+  echo "错误：禁止直接在 main 主分支提交！请先切出个人侧分支：" >&2
+  echo "  git checkout -b feat/<你的名字>-<模块> origin/main" >&2
+  echo "如确需在 main 上执行合并/发布，可显式传入 ALLOW_MAIN_COMMIT=1。" >&2
+  exit 1
+fi

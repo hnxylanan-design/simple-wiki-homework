@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,6 +31,12 @@ public class CategoryController {
     @RequireRole(UserRole.REVIEWER)
     public Result<Category> create(@RequestBody CategoryCreateRequest request) {
         return Result.success(categories.create(request));
+    }
+
+    @PutMapping("/{id}")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<Category> update(@PathVariable long id, @RequestBody CategoryCreateRequest request) {
+        return Result.success(categories.update(id, request));
     }
 
     @PostMapping("/{id}/delete")

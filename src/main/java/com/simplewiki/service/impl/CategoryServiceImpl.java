@@ -29,12 +29,8 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public Category create(CategoryCreateRequest request) {
-        String name = request == null || request.name() == null ? "" : request.name().strip();
-        if (name.isEmpty() || name.codePointCount(0, name.length()) > 64) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "分类名称须为 1 至 64 个字符");
-        }
         Category category = new Category();
-        category.setName(name);
+        category.setName(requireName(request));
         category.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
         try {
             categories.insert(category);
@@ -46,16 +42,46 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    public Category update(long id, CategoryCreateRequest request) {
+        String name = requireName(request);
+        Category category = lockCategory(id);
+        int sortOrder = request.sortOrder() == null ? category.getSortOrder() : request.sortOrder();
+        try {
+            categories.update(null, Wrappers.<Category>lambdaUpdate()
+                    .eq(Category::getId, id)
+                    .set(Category::getName, name)
+                    .set(Category::getSortOrder, sortOrder));
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(HttpStatus.CONFLICT, "分类名称已被使用");
+        }
+        return categories.selectById(id);
+    }
+
+    @Override
+    @Transactional
     public void delete(long id) {
         // 与投稿使用同一分类行锁，在检查引用到删除之间阻止新增引用。
+        lockCategory(id);
+        if (articles.selectCount(Wrappers.<ArticleEntity>lambdaQuery().eq(ArticleEntity::getCategoryId, id)) > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "仍有词条引用该分类");
+        }
+        categories.deleteById(id);
+    }
+
+    private Category lockCategory(long id) {
         Category category = categories.selectOne(Wrappers.<Category>lambdaQuery()
                 .eq(Category::getId, id).last("FOR UPDATE"));
         if (category == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "分类不存在");
         }
-        if (articles.selectCount(Wrappers.<ArticleEntity>lambdaQuery().eq(ArticleEntity::getCategoryId, id)) > 0) {
-            throw new BusinessException(HttpStatus.CONFLICT, "仍有词条引用该分类");
+        return category;
+    }
+
+    private String requireName(CategoryCreateRequest request) {
+        String name = request == null || request.name() == null ? "" : request.name().strip();
+        if (name.isEmpty() || name.codePointCount(0, name.length()) > 64) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "分类名称须为 1 至 64 个字符");
         }
-        categories.deleteById(id);
+        return name;
     }
 }

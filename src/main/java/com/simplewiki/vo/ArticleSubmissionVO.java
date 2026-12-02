@@ -20,5 +20,6 @@ public record ArticleSubmissionVO(
         String rejectReason,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        LocalDateTime reviewedAt) {
+        LocalDateTime reviewedAt,
+        boolean offline) {
 }
