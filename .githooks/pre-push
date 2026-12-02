@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 while read -r local_ref local_sha remote_ref remote_sha; do
-  if [ "$remote_ref" = "refs/heads/main" ] && [ "${ALLOW_MAIN_PUSH:-0}" != "1" ]; then
-    echo "错误：禁止直接向远端 main 主分支推送！请推送到你的个人侧分支并提交 Pull Request。" >&2
+  if { [ "$remote_ref" = "refs/heads/dev" ] || [ "$remote_ref" = "refs/heads/main" ]; } && [ "${ALLOW_MAIN_PUSH:-0}" != "1" ] && [ "${ALLOW_PROTECTED_PUSH:-0}" != "1" ]; then
+    echo "错误：禁止直接向远端主分支（${remote_ref#refs/heads/}）推送！请推送到你的个人侧分支并提交 Pull Request。" >&2
     echo "示例：git push -u origin \$(git symbolic-ref --short HEAD)" >&2
     exit 1
   fi

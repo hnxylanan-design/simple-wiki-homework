@@ -14,8 +14,8 @@
 ## 团队 Git 分支与提交规范
 
 > [!IMPORTANT]
-> **严禁直接向 `main` 主分支提交（`commit`）或推送（`push`）代码！**
-> 所有组员在开发新功能、修改样式或修复问题时，必须先从最新 `main` 切出**个人侧分支**，完成后推送到各自远端分支并通过 **Pull Request（PR）** 合并回 `main`。
+> **严禁直接向 `dev`（或 `main`）主分支提交（`commit`）或推送（`push`）代码！**
+> 所有组员在开发新功能、修改样式或修复问题时，必须先从最新 `dev` 切出**个人侧分支**，完成后推送到各自远端分支并通过 **Pull Request（PR）** 合并回 `dev`。
 
 1. **分支命名建议**：按 `类型/成员-内容` 命名，避免冲突：
    - 新功能：`feat/<你的名字>-<模块>`（如 `feat/zhangsan-upload`）
@@ -26,24 +26,24 @@
    # 1) 先同步远端主分支最新代码
    git fetch origin
 
-   # 2) 基于 origin/main 新建并切换到个人侧分支（不要在 main 上直接改）
-   git checkout -b feat/你的名字-模块 origin/main
+   # 2) 基于 origin/dev 新建并切换到个人侧分支（不要在 dev 上直接改）
+   git checkout -b feat/你的名字-模块 origin/dev
 
    # 3) 开发、自测并提交到当前侧分支
    git status
    git add <修改的文件>
    git commit -m "feat: 说明本次改动内容"
 
-   # 4) 推送到自己的远端侧分支（严禁 git push origin main）
+   # 4) 推送到自己的远端侧分支（严禁 git push origin dev）
    git push -u origin feat/你的名字-模块
    ```
-3. **合并方式**：推送后在 GitHub 仓库页面创建 **Pull Request**（`你的侧分支 -> main`），经组内复核并通过编译/打包检查后合并；不要在本地合并后强推 `main`。
+3. **合并方式**：推送后在 GitHub 仓库页面创建 **Pull Request**（`你的侧分支 -> dev`），经组内复核并通过编译/打包检查后合并；不要在本地合并后强推 `dev`。
 4. **防误操作保护（强烈建议）**：
-   - **本地 Git 钩子**：仓库已提供 [`.githooks/pre-commit`](.githooks/pre-commit) 与 [`.githooks/pre-push`](.githooks/pre-push)，组员克隆后执行一次即可在本地拦截对 `main` 的直接提交或推送：
+   - **本地 Git 钩子**：仓库已提供 [`.githooks/pre-commit`](.githooks/pre-commit) 与 [`.githooks/pre-push`](.githooks/pre-push)，组员克隆后执行一次即可在本地拦截对 `dev` / `main` 的直接提交或推送：
      ```bash
      git config core.hooksPath .githooks
      ```
-   - **远端仓库保护**：建议仓库管理员在 GitHub `Settings -> Branches -> Branch protection rules` 为 `main` 开启 **Require a pull request before merging**（并勾选禁止绕过规则），从远端彻底阻止直接 push 到 `main`。
+   - **远端仓库保护**：建议仓库管理员在 GitHub `Settings -> Branches -> Branch protection rules` 为 `dev`（以及如有保留的 `main`）开启 **Require a pull request before merging**（并勾选禁止绕过规则），从远端彻底阻止直接 push 到主分支。
 
 ## 环境要求
 
