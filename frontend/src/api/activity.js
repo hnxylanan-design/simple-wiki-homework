@@ -1,0 +1,27 @@
+import request from './request';
+
+const account = '/api/me';
+const article = (id) => `/api/articles/${id}`;
+export const fetchGroups = () => request.get(account + '/favorite-groups');
+export const addGroup = (name) => request.post(account + '/favorite-groups', { name });
+export const renameGroup = (id, name) => request.put(`${account}/favorite-groups/${id}`, { name });
+export const deleteGroup = (id) => request.delete(`${account}/favorite-groups/${id}`);
+export const fetchFavorites = (params) => request.get(account + '/favorites', { params });
+export const isFavorite = (id) => request.get(`${account}/favorites/${id}`);
+export const addFavorite = (id) => request.post(`${account}/favorites/${id}`);
+export const editFavorite = (id, fields) => request.put(`${account}/favorites/${id}`, fields);
+export const removeFavorite = (id) => request.delete(`${account}/favorites/${id}`);
+export const recordVisit = (id) => request.post(`${account}/history/${id}`);
+export const fetchVisits = (params) => request.get(account + '/history', { params });
+export const clearVisits = () => request.delete(account + '/history');
+export const fetchNotifications = (params) => request.get(account + '/notifications', { params });
+export const fetchUnread = () => request.get(account + '/notifications/unread');
+export const markRead = (id) => request.post(account + '/notifications/read', null, { params: { id } });
+export const fetchComments = (id, params) => request.get(article(id) + '/comments', { params });
+export const addComment = (id, content) => request.post(article(id) + '/comments', { content });
+export const deleteComment = (id) => request.delete(`/api/comments/${id}`);
+export const likeComment = (id, liked) => request.put(`/api/comments/${id}/like`, { liked });
+export const fileReport = (id, fields) => request.post(article(id) + '/reports', fields);
+export const fetchMyReports = (params) => request.get(account + '/reports', { params });
+export const fetchReports = (params) => request.get('/api/reports', { params });
+export const handleReport = (id, fields) => request.post(`/api/reports/${id}/handle`, fields);

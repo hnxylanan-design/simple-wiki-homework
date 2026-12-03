@@ -1,6 +1,7 @@
 package com.simplewiki.vo;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 public record ArticleDetailVO(
         Long id,
@@ -11,5 +12,6 @@ public record ArticleDetailVO(
         String categoryName,
         String sourceUrl,
         String authorName,
-        LocalDateTime reviewedAt) {
+        LocalDateTime reviewedAt,
+        String aliases, Map<String, String> basicInfo, int version) {
 }

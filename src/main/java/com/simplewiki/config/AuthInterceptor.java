@@ -23,7 +23,7 @@ public class AuthInterceptor implements HandlerInterceptor {
                 role = AnnotatedElementUtils.findMergedAnnotation(method.getBeanType(), RequireRole.class);
             }
             if (role != null) {
-                authService.requireRole(request, role.value());
+                authService.requireAnyRole(request, role.value());
             }
         }
         return true;

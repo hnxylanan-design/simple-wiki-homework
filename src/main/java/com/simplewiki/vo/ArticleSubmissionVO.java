@@ -2,6 +2,7 @@ package com.simplewiki.vo;
 
 import com.simplewiki.entity.ArticleStatus;
 import java.time.LocalDateTime;
+import java.util.Map;
 
 public record ArticleSubmissionVO(
         Long id,
@@ -20,5 +21,7 @@ public record ArticleSubmissionVO(
         String rejectReason,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        LocalDateTime reviewedAt) {
+        LocalDateTime reviewedAt,
+        boolean offline, String aliases, Map<String, String> basicInfo,
+        Long revisionOf, Integer baseVersion, String changeNote) {
 }
