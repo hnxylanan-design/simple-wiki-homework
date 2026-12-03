@@ -27,6 +27,7 @@ import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { register } from '@/api/auth';
 import { appState, changeUser, openLogin } from '@/stores/appState';
+import { recordLoginHistory } from '@/utils/loginHistory';
 import { runGuarded } from '@/utils/validation';
 
 const router = useRouter();
@@ -41,7 +42,9 @@ const rules = {
 function submit() {
   return runGuarded(appState.busy, 'auth', async () => {
     const { username, email, password } = fields;
-    changeUser(await register({ username, email, password }));
+    const identity = await register({ username, email, password });
+    recordLoginHistory(identity);
+    changeUser(identity);
     await router.replace({ name: 'personal' });
   }, { form: form.value });
 }

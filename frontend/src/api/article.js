@@ -66,3 +66,5 @@ export const fetchVersions = (id) => request.get(`/api/articles/${id}/versions`)
 export const fetchVersion = (id, version) => request.get(`/api/articles/${id}/versions/${version}`);
 export const fetchReviewBase = (id) => request.get(`/api/articles/review/${id}/base`);
 export const fetchArchivedArticles = (id) => request.get(`/api/articles/${id}/archives`);
+
+export const fetchRecentChanges = (params) => request.get('/api/articles/recent-changes', { params });

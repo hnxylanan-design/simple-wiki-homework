@@ -6,9 +6,13 @@ export function fetchMyEditorApplications() {
   return request.get(`${endpoint}/mine`);
 }
 
-export function submitEditorApplication(reason) {
-  return request.post(endpoint, { reason });
+export function submitEditorApplication(payload) {
+  return request.post(endpoint, typeof payload === 'string' ? { reason: payload } : payload);
 }
+
+export const fetchEditorQuizStatus = () => request.get(`${endpoint}/quiz/status`);
+export const startEditorQuiz = () => request.post(`${endpoint}/quiz/start`);
+export const submitEditorQuiz = (payload) => request.post(`${endpoint}/quiz/submit`, payload);
 
 export function fetchEditorApplications(params) {
   return request.get(endpoint, { params });

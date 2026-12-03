@@ -6,5 +6,6 @@ public record ArticlePublicVO(
         String summary,
         Long categoryId,
         String categoryName,
-        String sourceUrl, String aliases, int version) {
+        String sourceUrl, String aliases, int version,
+        String matchField, String matchSnippet) {
 }

@@ -5,10 +5,13 @@ import com.simplewiki.auth.RequireRole;
 import com.simplewiki.auth.UserRole;
 import com.simplewiki.common.PageResult;
 import com.simplewiki.common.Result;
+import com.simplewiki.entity.CommentReport;
 import com.simplewiki.mapper.GovernanceMapper;
 import com.simplewiki.mapper.GovernanceMapper.Kind;
 import com.simplewiki.mapper.GovernanceMapper.Status;
 import com.simplewiki.service.GovernanceService;
+import com.simplewiki.vo.CommentReportGroupVO;
+import com.simplewiki.vo.CommentReportGroupVO.CommentReportItem;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -56,6 +59,43 @@ public class GovernanceController {
         return Result.success(null);
     }
 
+    @PostMapping("/comments/{id}/reports")
+    @RequireRole
+    public Result<Void> reportComment(@PathVariable long id, @RequestBody CommentReportRequest body,
+                                       HttpServletRequest request) {
+        governance.reportComment(id, auth.currentUser(request), body.kind(), body.description());
+        return Result.success("已举报评论", null);
+    }
+
+    @GetMapping("/comment-reports")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<PageResult<CommentReportGroupVO>> commentReports(@RequestParam(required = false) Status status,
+            @RequestParam(defaultValue = "1") long current, @RequestParam(defaultValue = "10") long size) {
+        return Result.success(governance.commentReports(status, current, size));
+    }
+
+    @GetMapping("/comment-reports/{reportId}/details")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<PageResult<CommentReportItem>> commentReportDetails(@PathVariable long reportId,
+            @RequestParam Status status, @RequestParam(defaultValue = "1") long current,
+            @RequestParam(defaultValue = "5") long size) {
+        return Result.success(governance.commentReportDetails(reportId, status, current, size));
+    }
+
+    @GetMapping("/comment-reports/pending-count")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<Long> pendingCommentReportCount() {
+        return Result.success(governance.pendingCommentReportCount());
+    }
+
+    @PostMapping("/comment-reports/comments/{commentId}/handle")
+    @RequireRole(UserRole.REVIEWER)
+    public Result<Void> handleCommentReports(@PathVariable long commentId, @RequestBody HandleRequest body,
+                                             HttpServletRequest request) {
+        governance.handleCommentReports(commentId, auth.currentUser(request), body.status(), body.feedback(), body.lastReportId());
+        return Result.success("已处理评论举报", null);
+    }
+
     @PostMapping("/articles/{id}/reports")
     @RequireRole
     public Result<Void> report(@PathVariable long id, @RequestBody ReportRequest body, HttpServletRequest request) {
@@ -87,5 +127,6 @@ public class GovernanceController {
     public record CommentRequest(String content) {}
     public record LikeRequest(boolean liked) {}
     public record ReportRequest(Kind kind, String description) {}
-    public record HandleRequest(Status status, String feedback) {}
+    public record CommentReportRequest(CommentReport.Kind kind, String description) {}
+    public record HandleRequest(Status status, String feedback, Long lastReportId) {}
 }

@@ -14,6 +14,10 @@ public final class InputText {
         return value;
     }
 
+    public static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
     public static String optional(String raw, String label, int max) {
         return raw == null || raw.isBlank() ? "" : required(raw, label, max);
     }

@@ -12,7 +12,7 @@
         <RouterLink :to="{ name: 'review' }">
           词条审核 <span v-if="appState.pendingTotal" class="pending-count">{{ appState.pendingTotal }}</span>
         </RouterLink>
-        <RouterLink :to="{ name: 'review-reports' }">纠错举报<span v-if="appState.pendingReports" class="pending-count">{{ appState.pendingReports }}</span></RouterLink>
+        <RouterLink :to="{ name: 'review-reports' }">纠错举报<span v-if="pendingReportTotal" class="pending-count">{{ pendingReportTotal }}</span></RouterLink>
         <RouterLink :to="{ name: 'review-qualifications' }">资格审批<span v-if="appState.pendingApplications" class="pending-count">{{ appState.pendingApplications }}</span></RouterLink>
       </nav>
       <nav v-else-if="workspace === '后台维护'" class="header-nav" aria-label="后台维护">
@@ -25,6 +25,7 @@
         <el-button type="primary" native-type="submit">搜索</el-button>
       </form>
 
+      <RouterLink class="recent-link" :to="{ name: 'recent-changes' }">最近更改</RouterLink>
       <div class="account">
         <RouterLink v-if="workspace" class="return-home" :to="{ name: 'browse' }">返回首页</RouterLink>
         <RouterLink v-else-if="appState.isAdmin" :to="{ name: 'admin' }">后台维护</RouterLink>
@@ -64,6 +65,7 @@ const route = useRoute();
 const router = useRouter();
 const keyword = ref('');
 const workspace = computed(() => route.meta.workspace);
+const pendingReportTotal = computed(() => appState.pendingReports + appState.pendingCommentReports);
 
 watch(() => route.query.q, (q) => { keyword.value = typeof q === 'string' ? q : ''; }, { immediate: true });
 
@@ -92,6 +94,8 @@ function handleLogout() {
 .header-nav a { display: flex; align-items: center; gap: 5px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .header-nav .router-link-exact-active { border-bottom-color: var(--accent); font-weight: 600; }
 .header-search { flex: 1; max-width: 650px; display: flex; gap: 6px; min-width: 0; }
+.recent-link { white-space: nowrap; }
+.recent-link.router-link-exact-active { font-weight: 700; }
 .account { display: flex; align-items: center; gap: 14px; margin-left: auto; white-space: nowrap; }
 .account-trigger { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; color: var(--ink); background: none; border: 0; cursor: pointer; }
 .account-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }

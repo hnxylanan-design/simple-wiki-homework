@@ -22,6 +22,9 @@ public class EditorApplication {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime reviewedAt;
+    private Long quizAttemptId;
+    private Integer quizScore;
+    private LocalDateTime quizPassedAt;
     @TableLogic
     private Integer isDeleted;
 }

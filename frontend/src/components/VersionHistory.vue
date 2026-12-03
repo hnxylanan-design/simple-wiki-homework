@@ -36,7 +36,11 @@ import { articleSections, hasSeparateSummary } from '@/utils/articleBody';
 import { dateText } from '@/utils/format';
 
 const shown = defineModel({ type: Boolean, required: true });
-const props = defineProps({ id: { type: [Number, String], required: true } });
+const props = defineProps({
+  id: { type: [Number, String], required: true },
+  compareFrom: Number,
+  compareTo: Number
+});
 const versions = ref([]);
 const archives = ref([]);
 const articleId = ref(props.id);
@@ -62,7 +66,7 @@ async function load(task, apply) {
   }
 }
 
-watch([shown, () => props.id], ([visible, id], _, onCleanup) => {
+watch([shown, () => props.id, () => props.compareFrom, () => props.compareTo], ([visible, id], _, onCleanup) => {
   archives.value = [];
   articleId.value = id;
   if (!visible) return;
@@ -71,15 +75,25 @@ watch([shown, () => props.id], ([visible, id], _, onCleanup) => {
   fetchArchivedArticles(id).then((rows) => { if (current) archives.value = rows; }).catch(() => {});
 }, { immediate: true });
 
-watch([shown, articleId], ([visible, id]) => {
+watch([shown, articleId, () => props.compareFrom, () => props.compareTo], ([visible, id]) => {
   requestNumber += 1;
-  if (!visible) return;
+  if (!visible) {
+    loading.value = false;
+    return;
+  }
   versions.value = [];
   before.value = after.value = null;
   load(() => fetchVersions(id), (history) => {
     versions.value = history;
     to.value = history[0]?.version;
     from.value = history[1]?.version;
+    if (id === props.id && props.compareFrom < props.compareTo
+        && history.some(({ version }) => version === props.compareFrom)
+        && history.some(({ version }) => version === props.compareTo)) {
+      from.value = props.compareFrom;
+      to.value = props.compareTo;
+      compare();
+    }
   });
 }, { immediate: true });
 const read = (version) => load(() => fetchVersion(articleId.value, version), (row) => {

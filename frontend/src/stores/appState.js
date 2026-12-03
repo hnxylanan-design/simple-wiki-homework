@@ -1,11 +1,12 @@
 import { ElMessage } from 'element-plus';
 import { computed, reactive } from 'vue';
 import { fetchEditorApplications } from '@/api/application';
-import { fetchReports, fetchUnread } from '@/api/activity';
+import { fetchPendingCommentReportCount, fetchReports, fetchUnread } from '@/api/activity';
 import { fetchCurrentUser } from '@/api/auth';
 import { fetchPendingPage, offlineArticle } from '@/api/article';
 import { fetchCategories } from '@/api/category';
 import { setUnauthorizedHandler } from '@/api/request';
+import { roleLabels } from '@/utils/format';
 import { confirmAction, runGuarded } from '@/utils/validation';
 
 export function createGuestUser() {
@@ -15,14 +16,17 @@ export function createGuestUser() {
 export const appState = reactive({
   user: createGuestUser(),
   authReady: false,
+  demoEmailCodeEnabled: false,
   sessionVersion: 0,
   categories: [],
   categoriesReady: false,
   pendingTotal: 0,
   pendingReports: 0,
+  pendingCommentReports: 0,
   pendingApplications: 0,
   unread: 0,
   loginVisible: false,
+  loginPrefill: '',
   detail: { visible: false, row: null, actions: null },
   revisionDraft: null,
   busy: {
@@ -34,19 +38,23 @@ export const appState = reactive({
   isEditor: computed(() => appState.user.role === 'EDITOR'),
   isAdmin: computed(() => appState.user.role === 'ADMIN'),
   isReviewer: computed(() => appState.user.role === 'REVIEWER'),
-  roleLabel: computed(() => ({ EDITOR: '编辑者', REVIEWER: '审核员', ADMIN: '管理员', USER: '普通用户', GUEST: '游客' }[appState.user.role]))
+  roleLabel: computed(() => roleLabels[appState.user.role])
 });
 
 let identityVersion = 0;
 let categorySerial = 0;
 let pendingSerial = 0;
+let governanceSerial = 0;
 
 /** 切换登录身份并清理上一身份的弹窗、待审角标与并发计数。 */
 export function changeUser(identity) {
   ++identityVersion;
   appState.sessionVersion += 1;
   appState.user = identity || createGuestUser();
-  appState.pendingTotal = appState.pendingApplications = appState.pendingReports = appState.unread = 0;
+  if (typeof identity?.demoEmailCodeEnabled === 'boolean') {
+    appState.demoEmailCodeEnabled = identity.demoEmailCodeEnabled;
+  }
+  appState.pendingTotal = appState.pendingApplications = appState.pendingReports = appState.pendingCommentReports = appState.unread = 0;
   ++pendingSerial;
   appState.revisionDraft = null;
   closeRecordDetail();
@@ -92,7 +100,10 @@ export async function refreshIdentity() {
     if (version !== identityVersion) return;
     if (identity.username !== appState.user.username || identity.role !== appState.user.role
         || identity.authenticated !== appState.user.authenticated) changeUser(identity);
-    else appState.user = identity;
+    else {
+      appState.user = identity;
+      appState.demoEmailCodeEnabled = identity.demoEmailCodeEnabled === true;
+    }
   } catch { /* 请求层已提示。 */ }
 }
 
@@ -108,16 +119,20 @@ export async function refreshUnread() {
 export async function refreshGovernanceCounts() {
   if (!appState.isReviewer) return;
   const version = identityVersion;
+  const token = ++governanceSerial;
   const results = await Promise.allSettled([
     fetchReports({ status: 'PENDING', size: 1 }),
-    fetchEditorApplications({ status: 'PENDING', size: 1 })
+    fetchEditorApplications({ status: 'PENDING', size: 1 }),
+    fetchPendingCommentReportCount()
   ]);
-  if (identityVersion !== version) return;
+  if (identityVersion !== version || token !== governanceSerial) return;
   if (results[0].status === 'fulfilled') appState.pendingReports = results[0].value.total;
   if (results[1].status === 'fulfilled') appState.pendingApplications = results[1].value.total;
+  if (results[2].status === 'fulfilled') appState.pendingCommentReports = results[2].value;
 }
 
-export function openLogin() {
+export function openLogin(prefillUsername = '') {
+  appState.loginPrefill = typeof prefillUsername === 'string' ? prefillUsername : '';
   appState.loginVisible = true;
 }
 
@@ -146,6 +161,7 @@ export async function initApp() {
     const identity = await fetchCurrentUser();
     if (version === identityVersion && identity) {
       appState.user = identity;
+      appState.demoEmailCodeEnabled = identity.demoEmailCodeEnabled === true;
       if (identity.authenticated) {
         appState.sessionVersion += 1;
       }

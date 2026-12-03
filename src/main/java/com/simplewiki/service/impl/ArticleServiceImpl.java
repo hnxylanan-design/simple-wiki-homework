@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.simplewiki.auth.UserSession;
 import com.simplewiki.common.BusinessException;
+import com.simplewiki.common.InputText;
 import com.simplewiki.common.PageResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -15,12 +16,14 @@ import com.simplewiki.dto.SubmitArticleRequest;
 import com.simplewiki.entity.ArticleVersion;
 import com.simplewiki.mapper.ArticleVersionMapper;
 import com.simplewiki.mapper.ActivityMapper;
+import com.simplewiki.vo.RecentChangeVO;
 import com.simplewiki.vo.VersionDetailVO;
 import com.simplewiki.entity.ArticleEntity;
 import com.simplewiki.entity.ArticleStatus;
 import com.simplewiki.entity.Category;
 import com.simplewiki.mapper.ArticleMapper;
 import com.simplewiki.mapper.CategoryMapper;
+import com.simplewiki.service.ActivityService;
 import com.simplewiki.service.ArticleService;
 import com.simplewiki.vo.ArticleDetailVO;
 import com.simplewiki.vo.ArticlePublicVO;
@@ -48,18 +51,6 @@ public class ArticleServiceImpl implements ArticleService {
     private final ActivityMapper activity;
     private final ObjectMapper json;
 
-    private LambdaQueryWrapper<ArticleEntity> published(String keyword, Long categoryId) {
-        LambdaQueryWrapper<ArticleEntity> query = Wrappers.<ArticleEntity>lambdaQuery()
-                .eq(ArticleEntity::getStatus, ArticleStatus.PUBLISHED)
-                .isNull(ArticleEntity::getRevisionOf).isNull(ArticleEntity::getMergedInto);
-        if (categoryId != null) query.in(ArticleEntity::getCategoryId, categoryBranch(categoryId));
-        if (keyword != null && !keyword.isBlank()) {
-            String term = requireText(keyword, "搜索关键词", 100).replace("!", "!!").replace("%", "!%").replace("_", "!_");
-            query.apply("(title LIKE CONCAT('%', {0}, '%') ESCAPE '!' OR summary LIKE CONCAT('%', {0}, '%') ESCAPE '!')", term);
-        }
-        return query;
-    }
-
     private Set<Long> categoryBranch(long root) {
         List<Category> rows = categories.selectList(Wrappers.<Category>lambdaQuery()
                 .select(Category::getId, Category::getParentId).isNotNull(Category::getParentId));
@@ -74,35 +65,49 @@ public class ArticleServiceImpl implements ArticleService {
         return result;
     }
 
-    private LambdaQueryWrapper<ArticleEntity> summaries(String keyword, Long categoryId) {
-        return published(keyword, categoryId).select(ArticleEntity::getId, ArticleEntity::getTitle,
-                ArticleEntity::getSummary, ArticleEntity::getCategoryId, ArticleEntity::getSourceUrl, ArticleEntity::getAliases, ArticleEntity::getVersion);
-    }
-
     @Override
-    public List<ArticlePublicVO> searchPublished(String keyword) {
-        String term = requireText(keyword, "搜索关键词", 100);
-        return publicList(articles.selectList(summaries(term, null)
-                .orderByAsc(ArticleEntity::getTitle, ArticleEntity::getId).last("LIMIT 50")));
+    public List<ArticlePublicVO> searchPublished(String keyword, Long categoryId) {
+        return publicPage(new Page<>(1, 50, false), keyword, categoryId).getRecords();
     }
 
     @Override
     public List<ArticlePublicVO> listPublished() {
-        return publicList(articles.selectList(summaries(null, null)
-                .orderByDesc(ArticleEntity::getId).last("LIMIT 100")));
-    }
-
-    private List<ArticlePublicVO> publicList(List<ArticleEntity> rows) {
-        Map<Long, String> names = categoryNames(rows);
-        return rows.stream().map(row -> publicView(row, names.get(row.getCategoryId()))).toList();
+        return publicPage(new Page<>(1, 100, false), "", null).getRecords();
     }
 
     @Override
     public PageResult<ArticlePublicVO> publishedPage(long current, long size, String keyword, Long categoryId) {
-        Page<ArticleEntity> page = articles.selectPage(pageRequest(current, size),
-                summaries(keyword, categoryId).orderByDesc(ArticleEntity::getId));
-        Map<Long, String> names = categoryNames(page.getRecords());
-        return PageResult.from(page.convert(row -> publicView(row, names.get(row.getCategoryId()))));
+        return PageResult.from(publicPage(ActivityService.page(current, size), keyword, categoryId));
+    }
+
+    private Page<ArticlePublicVO> publicPage(Page<ArticlePublicVO> page, String keyword, Long categoryId) {
+        String term = InputText.optional(keyword, "搜索关键词", 100);
+        String pattern = "%" + InputText.escapeLike(term) + "%";
+        Page<ArticlePublicVO> rows = articles.selectPublicPage(page, term, pattern,
+                categoryId == null ? null : categoryBranch(categoryId));
+        rows.setRecords(rows.getRecords().stream().map(this::cleanSnippet).toList());
+        return rows;
+    }
+
+    private ArticlePublicVO cleanSnippet(ArticlePublicVO row) {
+        if (row.matchSnippet() == null) return row;
+        String snippet = row.matchSnippet().replaceAll("[#*]+", "").replaceAll("(?U)\\s+", " ").strip();
+        return new ArticlePublicVO(row.id(), row.title(), row.summary(), row.categoryId(), row.categoryName(),
+                row.sourceUrl(), row.aliases(), row.version(), row.matchField(), snippet.isEmpty() ? null : snippet);
+    }
+
+    @Override
+    public PageResult<RecentChangeVO> recentChanges(long current, long size, String range, Long categoryId, String author) {
+        LocalDateTime since = switch (range) {
+            case "" -> null;
+            case "24h" -> LocalDateTime.now().minusHours(24);
+            case "7d" -> LocalDateTime.now().minusDays(7);
+            default -> throw new BusinessException(HttpStatus.BAD_REQUEST, "时间范围仅支持 24h 或 7d");
+        };
+        String name = InputText.optional(author, "作者", 64);
+        return PageResult.from(versions.recentChanges(ActivityService.page(current, size), since,
+                categoryId == null ? null : categoryBranch(categoryId),
+                name.isEmpty() ? null : "%" + InputText.escapeLike(name) + "%"));
     }
 
     @Override
@@ -300,8 +305,8 @@ public class ArticleServiceImpl implements ArticleService {
                 .eq(status != null, ArticleEntity::getStatus, status)
                 .eq(categoryId != null, ArticleEntity::getCategoryId, categoryId);
         if (keyword != null && !keyword.isBlank()) {
-            String term = requireText(keyword, "搜索关键词", 100);
-            query.and(match -> match.like(ArticleEntity::getTitle, term).or().like(ArticleEntity::getSummary, term));
+            String pattern = "%" + InputText.escapeLike(requireText(keyword, "搜索关键词", 100)) + "%";
+            query.apply("(title LIKE {0} ESCAPE '!' OR summary LIKE {0} ESCAPE '!')", pattern);
         }
         return submissionPage(current, size, query.orderByDesc(ArticleEntity::getCreatedAt, ArticleEntity::getId));
     }
@@ -320,24 +325,17 @@ public class ArticleServiceImpl implements ArticleService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "未知的审核状态");
         }
         String term = keyword.isBlank() ? "" : requireText(keyword, "搜索关键词", 100);
-        return submissionPage(articles.selectReviewPage(pageRequest(current, size), status, term, categoryId));
+        return submissionPage(articles.selectReviewPage(ActivityService.page(current, size), status, InputText.escapeLike(term), categoryId));
     }
 
     private PageResult<ArticleSubmissionVO> submissionPage(long current, long size,
                                                           LambdaQueryWrapper<ArticleEntity> query) {
-        return submissionPage(articles.selectPage(pageRequest(current, size), query));
+        return submissionPage(articles.selectPage(ActivityService.page(current, size), query));
     }
 
     private PageResult<ArticleSubmissionVO> submissionPage(Page<ArticleEntity> page) {
         Map<Long, String> names = categoryNames(page.getRecords());
         return PageResult.from(page.convert(row -> submission(row, names.get(row.getCategoryId()))));
-    }
-
-    private Page<ArticleEntity> pageRequest(long current, long size) {
-        if (current < 1 || size < 1 || current - 1 > Long.MAX_VALUE / size) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "分页参数超出有效范围");
-        }
-        return new Page<>(current, size);
     }
 
     @Override
@@ -349,7 +347,7 @@ public class ArticleServiceImpl implements ArticleService {
         }
         if (change.getRevisionOf() == null) {
             ArticleSubmissionVO published = review(id, reviewer, ArticleStatus.PUBLISHED, null);
-            versions.snapshot(id, change.getAuthorName(), "首次发布");
+            versions.snapshot(id, change.getAuthorName(), change.getAuthorUsername(), "首次发布");
             return published;
         }
         ArticleEntity target = articles.lock(change.getRevisionOf());
@@ -358,7 +356,7 @@ public class ArticleServiceImpl implements ArticleService {
             throw new BusinessException(HttpStatus.CONFLICT, "公开版本已变更，请驳回并请编辑者重新发起修订");
         }
         if (versions.find(target.getId(), target.getVersion()) == null) {
-            versions.snapshot(target.getId(), target.getAuthorName(), "已有公开版本");
+            versions.snapshot(target.getId(), target.getAuthorName(), target.getAuthorUsername(), "已有公开版本");
         }
         ArticleSubmissionVO published = review(id, reviewer, ArticleStatus.PUBLISHED, null);
         articles.update(null, Wrappers.<ArticleEntity>lambdaUpdate().eq(ArticleEntity::getId, target.getId())
@@ -367,7 +365,7 @@ public class ArticleServiceImpl implements ArticleService {
                 .set(ArticleEntity::getAliases, change.getAliases()).set(ArticleEntity::getBasicInfo, change.getBasicInfo())
                 .set(ArticleEntity::getVersion, target.getVersion() + 1)
                 .set(ArticleEntity::getReviewedAt, published.reviewedAt()));
-        versions.snapshot(target.getId(), change.getAuthorName(), change.getChangeNote());
+        versions.snapshot(target.getId(), change.getAuthorName(), change.getAuthorUsername(), change.getChangeNote());
         return published;
     }
 
@@ -459,11 +457,6 @@ public class ArticleServiceImpl implements ArticleService {
         }
         Set<Long> ids = rows.stream().map(ArticleEntity::getCategoryId).collect(Collectors.toSet());
         return categories.selectByIds(ids).stream().collect(Collectors.toMap(Category::getId, Category::getName));
-    }
-
-    private ArticlePublicVO publicView(ArticleEntity row, String categoryName) {
-        return new ArticlePublicVO(row.getId(), row.getTitle(), row.getSummary(), row.getCategoryId(),
-                categoryName, row.getSourceUrl(), row.getAliases(), row.getVersion());
     }
 
     private ArticleSubmissionVO submission(ArticleEntity row, String categoryName) {

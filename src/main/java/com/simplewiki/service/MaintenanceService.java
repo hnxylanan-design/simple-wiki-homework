@@ -52,7 +52,7 @@ public class MaintenanceService {
                     .set(ArticleEntity::getCategoryId, categoryId)
                     .set(ArticleEntity::getVersion, row.getVersion() + 1)
                     .set(ArticleEntity::getReviewedAt, LocalDateTime.now()));
-            versions.snapshot(id, row.getAuthorName(), "重新归类至「" + category.getName() + "」");
+            versions.snapshot(id, row.getAuthorName(), row.getAuthorUsername(), "重新归类至「" + category.getName() + "」");
             changes.add(label(row));
         }
         if (!changes.isEmpty()) {
@@ -88,7 +88,7 @@ public class MaintenanceService {
                 .set(ArticleEntity::getAliases, aliases)
                 .set(ArticleEntity::getVersion, target.getVersion() + 1)
                 .set(ArticleEntity::getReviewedAt, LocalDateTime.now()));
-        versions.snapshot(targetId, target.getAuthorName(), "合并重复词条 " + label(source));
+        versions.snapshot(targetId, target.getAuthorName(), target.getAuthorUsername(), "合并重复词条 " + label(source));
         maintenance.log("ARTICLE_MERGE", actor, "将 " + label(source) + " 合并到 " + label(target)
                 + "，旧地址指向保留词条");
     }
@@ -122,7 +122,11 @@ public class MaintenanceService {
                 .set(ArticleEntity::getBasicInfo, snapshot.basicInfo()).set(ArticleEntity::getSourceUrl, snapshot.sourceUrl())
                 .set(ArticleEntity::getVersion, article.getVersion() + 1)
                 .set(ArticleEntity::getReviewedAt, LocalDateTime.now()));
-        versions.snapshot(id, snapshot.authorName(), "回退至 v" + version);
+        String authorUsername = snapshot.authorUsername();
+        if (authorUsername == null && Objects.equals(snapshot.authorName(), article.getAuthorName())) {
+            authorUsername = article.getAuthorUsername();
+        }
+        versions.snapshot(id, snapshot.authorName(), authorUsername, "回退至 v" + version);
         maintenance.log("ARTICLE_ROLLBACK", actor, label(article) + " 将 v" + version + " 的内容发布为 v"
                 + (article.getVersion() + 1) + "，保留原 v" + currentVersion);
     }
@@ -174,7 +178,7 @@ public class MaintenanceService {
 
     private void ensureSnapshot(ArticleEntity row) {
         if (versions.find(row.getId(), row.getVersion()) == null) {
-            versions.snapshot(row.getId(), row.getAuthorName(), "已有公开版本");
+            versions.snapshot(row.getId(), row.getAuthorName(), row.getAuthorUsername(), "已有公开版本");
         }
     }
 

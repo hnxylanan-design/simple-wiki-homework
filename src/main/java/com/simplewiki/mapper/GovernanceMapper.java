@@ -15,12 +15,11 @@ public interface GovernanceMapper {
               EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.username = #{user}) AS liked,
               COALESCE(c.username = #{user}, FALSE) AS owned
             FROM article_comments c JOIN articles a ON a.id = c.article_id
-            WHERE (a.id = #{id} OR a.merged_into = #{id}) AND c.is_deleted = 0 ORDER BY c.id DESC
+            WHERE (a.id = #{id} OR a.merged_into = #{id}) AND c.is_deleted = 0
+              AND a.is_deleted = 0 AND a.status = 'PUBLISHED' AND a.revision_of IS NULL
+            ORDER BY c.id DESC
             """)
     Page<Comment> comments(Page<Comment> page, @Param("id") long id, @Param("user") String user);
-
-    @Select("SELECT id FROM article_comments WHERE id = #{id} AND is_deleted = 0 FOR UPDATE")
-    Long lockComment(long id);
 
     @Insert("""
             INSERT INTO comment_likes(comment_id, username) VALUES (#{id}, #{user})

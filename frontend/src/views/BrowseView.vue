@@ -3,11 +3,11 @@
     <div class="search-panel">
       <h1>搜索你感兴趣的词条</h1>
       <form class="search-form" role="search" @submit.prevent="search">
-        <el-input v-model="keyword" :prefix-icon="Search" aria-label="搜索词条" placeholder="输入词条标题或摘要中的关键词" maxlength="100" clearable size="large" @clear="search" />
+        <el-input v-model="keyword" :prefix-icon="Search" aria-label="搜索词条" placeholder="输入词条标题、别名、摘要或正文关键词" maxlength="100" clearable size="large" @clear="search" />
         <el-button native-type="submit" type="primary" size="large">搜索</el-button>
         <el-button size="large" @click="resetFilters">重置</el-button>
       </form>
-      <p class="meta search-hint">按词条标题或摘要关键词检索</p>
+      <p class="meta search-hint">支持按词条标题、别名、摘要或正文关键词检索</p>
     </div>
 
     <div class="filter-bar categories" aria-label="按分类筛选">
@@ -34,11 +34,13 @@
         <li v-for="row in page.records" :key="row.id">
           <article>
             <div class="title-line">
-              <h3 class="serif-heading"><RouterLink :to="articleLink(row.id)">{{ row.title }}</RouterLink></h3>
+              <h3 class="serif-heading"><RouterLink :to="articleLink(row.id)"><HighlightText :text="row.title" :query="queryText" /></RouterLink></h3>
               <span v-if="row.categoryName" class="chip">{{ row.categoryName }}</span>
-              <span class="meta">{{ row.aliases ? `别名：${row.aliases}` : (row.sourceUrl ? '百科采集' : '原创投稿') }}</span>
+              <span v-if="row.aliases" class="meta">别名：<HighlightText :text="row.aliases" :query="queryText" /></span>
+              <span v-else class="meta">{{ row.sourceUrl ? '百科采集' : '原创投稿' }}</span>
             </div>
-            <p class="result-summary">{{ row.summary }}</p>
+            <p class="result-summary"><HighlightText :text="row.summary" :query="queryText" /></p>
+            <p v-if="queryText && row.matchSnippet" class="match-snippet meta">正文匹配片段：<HighlightText :text="row.matchSnippet" :query="queryText" /></p>
             <div class="row-actions">
               <RouterLink class="read-link" :to="articleLink(row.id)">阅读词条 <el-icon><ArrowRight /></el-icon></RouterLink>
               <el-button v-if="appState.isReviewer" link type="danger" :disabled="appState.busy.action" @click="takeArticleOffline(row, load)">下架</el-button>
@@ -61,6 +63,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowRight, Search } from '@element-plus/icons-vue';
 import { fetchPublicPage } from '@/api/article';
+import HighlightText from '@/components/HighlightText.vue';
 import WikiPager from '@/components/WikiPager.vue';
 import { categoryLabel, categoryTrail } from '@/utils/categories';
 import { usePagedList } from '@/composables/usePagedList';
@@ -69,7 +72,7 @@ import { appState, takeArticleOffline } from '@/stores/appState';
 const route = useRoute();
 const router = useRouter();
 const keyword = ref('');
-const queryText = computed(() => typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 100) : '');
+const queryText = computed(() => typeof route.query.q === 'string' ? Array.from(route.query.q.trim()).slice(0, 100).join('') : '');
 const categoryId = computed(() => positiveInteger(route.query.category, null));
 const rootCategories = computed(() => appState.categories.filter((item) => !item.parentId));
 const activeRoot = computed(() => categoryTrail(appState.categories, categoryId.value)[0]?.id);
@@ -138,6 +141,7 @@ watch([queryText, () => route.query.category, currentPage, pageSize, () => appSt
 </script>
 
 <style scoped>
+.match-snippet { overflow-wrap: anywhere; margin-block: 5px 8px; }
 .search-hint { margin-top: 7px; }
 .categories .el-select { width: min(100%, 280px); }
 .search-panel { padding: 20px clamp(16px, 4vw, 46px) 22px; border-radius: 6px; background: #f1ede4; }
@@ -163,7 +167,11 @@ watch([queryText, () => route.query.category, currentPage, pageSize, () => appSt
 .read-link { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; }
 @media (max-width: 650px) {
   .categories { justify-content: flex-start; margin-bottom: 16px; }
-  .search-form .el-button { min-width: 63px; }
+  .search-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; }
+  .search-form .el-input { grid-column: 1 / -1; }
+  .search-form .el-button { min-width: 63px; margin-left: 0; border-radius: 6px; }
+  .search-form .el-button[type="submit"] { grid-column: 2; }
+  .search-form :deep(.el-input__wrapper) { border-radius: 6px; }
   .result-summary { -webkit-line-clamp: 3; }
 }
 </style>
