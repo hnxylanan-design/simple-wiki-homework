@@ -6,7 +6,8 @@ package com.simplewiki.entity;
 public enum ArticleStatus {
     PENDING("待审核"),
     PUBLISHED("已发布"),
-    REJECTED("已驳回");
+    REJECTED("已驳回"),
+    DRAFT("草稿");
 
     private final String label;
 

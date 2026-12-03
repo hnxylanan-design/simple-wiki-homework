@@ -14,6 +14,7 @@ public class Category {
     private Long id;
     private String name;
     private Integer sortOrder;
+    private Long parentId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     @TableLogic
