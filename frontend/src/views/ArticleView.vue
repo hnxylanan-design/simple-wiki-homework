@@ -56,7 +56,7 @@
       <ArticleText :sections="sections" />
       <ArticleSource :url="row.sourceUrl" />
       <ArticleDiscussion :id="row.id" />
-      <VersionHistory v-model="historyVisible" :id="row.id" />
+      <VersionHistory v-model="historyVisible" :id="row.id" :compare-from="historyFrom" :compare-to="historyTo" />
     </article>
   </div>
 </template>
@@ -85,7 +85,16 @@ const error = ref('');
 const activeSection = ref('overview');
 const breadcrumbs = computed(() => categoryTrail(appState.categories, row.value?.categoryId));
 const sections = computed(() => articleSections(row.value?.body));
-const backLink = computed(() => ({ name: 'browse', query: route.query }));
+const backLink = computed(() => {
+  const { q, category, page, size } = route.query;
+  return { name: 'browse', query: { q, category, page, size } };
+});
+function queryVersion(value) {
+  const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : 0;
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined;
+}
+const historyFrom = computed(() => route.query.history === '1' ? queryVersion(route.query.from) : undefined);
+const historyTo = computed(() => route.query.history === '1' ? queryVersion(route.query.to) : undefined);
 let frame = 0;
 
 watch(() => route.params.id, async (id, _, onCleanup) => {
@@ -142,7 +151,9 @@ function offline() {
   });
 }
 
-watch(() => route.query.history, (value) => { if (value === '1') historyVisible.value = true; });
+watch([() => route.query.history, historyFrom, historyTo], ([value]) => {
+  historyVisible.value = value === '1';
+});
 watch(row, updateActiveSection, { flush: 'post' });
 onMounted(() => {
   window.addEventListener('scroll', updateActiveSection, { passive: true });

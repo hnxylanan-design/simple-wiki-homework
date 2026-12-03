@@ -5,6 +5,7 @@ import com.simplewiki.common.PageResult;
 import com.simplewiki.dto.SubmitArticleRequest;
 import com.simplewiki.dto.RevisionRequest;
 import com.simplewiki.entity.ArticleVersion;
+import com.simplewiki.vo.RecentChangeVO;
 import com.simplewiki.vo.VersionDetailVO;
 import com.simplewiki.entity.ArticleStatus;
 import com.simplewiki.vo.ArticleDetailVO;
@@ -13,9 +14,14 @@ import com.simplewiki.vo.ArticleSubmissionVO;
 import java.util.List;
 
 public interface ArticleService {
-    List<ArticlePublicVO> searchPublished(String keyword);
+    default List<ArticlePublicVO> searchPublished(String keyword) {
+        return searchPublished(keyword, null);
+    }
+
+    List<ArticlePublicVO> searchPublished(String keyword, Long categoryId);
     List<ArticlePublicVO> listPublished();
     PageResult<ArticlePublicVO> publishedPage(long current, long size, String keyword, Long categoryId);
+    PageResult<RecentChangeVO> recentChanges(long current, long size, String range, Long categoryId, String author);
     ArticleDetailVO detail(long id);
     ArticleSubmissionVO revise(long id, RevisionRequest request, UserSession author);
     ArticleSubmissionVO draft(long id, UserSession author);

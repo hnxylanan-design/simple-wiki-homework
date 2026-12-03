@@ -9,6 +9,7 @@ import com.simplewiki.dto.RejectArticleRequest;
 import com.simplewiki.dto.SubmitArticleRequest;
 import com.simplewiki.dto.RevisionRequest;
 import com.simplewiki.entity.ArticleVersion;
+import com.simplewiki.vo.RecentChangeVO;
 import com.simplewiki.vo.VersionDetailVO;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import com.simplewiki.entity.ArticleStatus;
@@ -37,8 +38,9 @@ public class ArticleController {
     private final AuthService auth;
 
     @GetMapping
-    public Result<List<ArticlePublicVO>> search(@RequestParam("q") String keyword) {
-        return Result.success(articles.searchPublished(keyword));
+    public Result<List<ArticlePublicVO>> search(@RequestParam(name = "q", defaultValue = "") String keyword,
+            @RequestParam(required = false) Long categoryId) {
+        return Result.success(articles.searchPublished(keyword, categoryId));
     }
 
     @GetMapping("/published")
@@ -51,6 +53,14 @@ public class ArticleController {
             @RequestParam(defaultValue = "1") long current, @RequestParam(defaultValue = "10") long size,
             @RequestParam(defaultValue = "") String q, @RequestParam(required = false) Long categoryId) {
         return Result.success(articles.publishedPage(current, size, q, categoryId));
+    }
+
+    @GetMapping("/recent-changes")
+    public Result<PageResult<RecentChangeVO>> recentChanges(
+            @RequestParam(defaultValue = "1") long current, @RequestParam(defaultValue = "20") long size,
+            @RequestParam(defaultValue = "") String range, @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String author) {
+        return Result.success(articles.recentChanges(current, size, range, categoryId, author));
     }
 
     @GetMapping("/{id}")

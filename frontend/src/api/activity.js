@@ -25,3 +25,8 @@ export const fileReport = (id, fields) => request.post(article(id) + '/reports',
 export const fetchMyReports = (params) => request.get(account + '/reports', { params });
 export const fetchReports = (params) => request.get('/api/reports', { params });
 export const handleReport = (id, fields) => request.post(`/api/reports/${id}/handle`, fields);
+export const reportComment = (id, fields) => request.post(`/api/comments/${id}/reports`, fields);
+export const fetchCommentReports = (params) => request.get('/api/comment-reports', { params });
+export const fetchCommentReportDetails = (id, params) => request.get(`/api/comment-reports/${id}/details`, { params });
+export const fetchPendingCommentReportCount = () => request.get('/api/comment-reports/pending-count');
+export const handleCommentReports = (commentId, fields) => request.post(`/api/comment-reports/comments/${commentId}/handle`, fields);

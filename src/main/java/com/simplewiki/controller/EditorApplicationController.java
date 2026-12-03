@@ -7,9 +7,11 @@ import com.simplewiki.mapper.EditorApplicationMapper;
 import com.simplewiki.common.PageResult;
 import com.simplewiki.common.Result;
 import com.simplewiki.dto.EditorApplyRequest;
+import com.simplewiki.dto.EditorQuizSubmitRequest;
 import com.simplewiki.dto.RejectArticleRequest;
 import com.simplewiki.service.EditorApplicationService;
 import com.simplewiki.vo.EditorApplicationVO;
+import com.simplewiki.vo.EditorQuizVO;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,25 @@ public class EditorApplicationController {
     private final EditorApplicationService applications;
     private final AuthService auth;
 
+    @GetMapping("/quiz/status")
+    @RequireRole(UserRole.USER)
+    public Result<EditorQuizVO.Status> quizStatus(HttpServletRequest request) {
+        return Result.success(applications.quizStatus(auth.currentUser(request)));
+    }
+
+    @PostMapping("/quiz/start")
+    @RequireRole(UserRole.USER)
+    public Result<EditorQuizVO.Started> startQuiz(HttpServletRequest request) {
+        return Result.success(applications.startQuiz(auth.currentUser(request)));
+    }
+
+    @PostMapping("/quiz/submit")
+    @RequireRole(UserRole.USER)
+    public Result<EditorQuizVO.Graded> submitQuiz(@RequestBody EditorQuizSubmitRequest body,
+                                                  HttpServletRequest request) {
+        return Result.success(applications.submitQuiz(body, auth.currentUser(request)));
+    }
+
     @GetMapping("/mine")
     @RequireRole
     public Result<List<EditorApplicationVO>> mine(HttpServletRequest request) {
@@ -40,7 +61,7 @@ public class EditorApplicationController {
     @RequireRole(UserRole.USER)
     public ResponseEntity<Result<EditorApplicationVO>> apply(@RequestBody(required = false) EditorApplyRequest body,
                                                               HttpServletRequest request) {
-        EditorApplicationVO created = applications.apply(body == null ? null : body.reason(), auth.currentUser(request));
+        EditorApplicationVO created = applications.apply(body, auth.currentUser(request));
         return ResponseEntity.status(HttpStatus.CREATED).body(new Result<>(201, "申请已提交", created));
     }
 

@@ -61,11 +61,12 @@
 
 | 现有数据库状态 | 执行脚本 |
 | --- | --- |
-| 全新数据库 | `001_articles.sql` → `002_articles_workflow.sql` → `005_course_upgrade.sql`，之后执行下面三项新增结构迁移 |
-| 已完成旧版结构（含 005） | `008_article_versions.sql` → `010_accounts_and_governance.sql` → `012_maintenance.sql` |
-| 未完成 005 的旧库 | 先补上缺少的旧结构（`001`、`002`、`005`），再执行三项新增结构迁移 |
+| 全新数据库 | `001_articles.sql` → `002_articles_workflow.sql` → `005_course_upgrade.sql`，之后执行下面四项结构迁移 |
+| 已完成旧版结构（含 005） | `008_article_versions.sql` → `010_accounts_and_governance.sql` → `012_maintenance.sql` → `014_feature_enhancements.sql` |
+| 已完成 012 / 013 | `014_feature_enhancements.sql` → `015_feature_enhancement_privileges.sql` |
+| 未完成 005 的旧库 | 先补上缺少的旧结构（`001`、`002`、`005`），再执行下面四项结构迁移 |
 
-`002`、`005`、`008`、`010`、`012` 各执行一次。旧词条的 ID、slug、状态与内容会保留，已发布词条会登记为 v1。建好结构后执行权限脚本 `006`、`009`、`011`、`013`。它们可重复执行，默认账号为 `'wiki'@'127.0.0.1'`。如组员的账号主机为 `localhost` 或 `%`，先同步修改这几个权限文件中的主机名。
+`002`、`005`、`008`、`010`、`012`、`014` 各执行一次。旧词条的 ID、slug、状态与内容会保留，已发布词条会登记为 v1。建好结构后执行权限脚本 `006`、`009`、`011`、`013`、`015`。它们可重复执行，默认账号为 `'wiki'@'127.0.0.1'`。如组员的账号主机为 `localhost` 或 `%`，先同步修改这几个权限文件中的主机名。
 
 ### 首次搭建
 
@@ -75,6 +76,7 @@
 cat database/001_articles.sql database/002_articles_workflow.sql database/005_course_upgrade.sql \
     database/demo-data.sql database/004_demo_workflow_data.sql database/007_crawled_articles.sql \
     database/008_article_versions.sql database/010_accounts_and_governance.sql database/012_maintenance.sql \
+    database/014_feature_enhancements.sql \
   | mysql -u root -p --default-character-set=utf8mb4 --binary-mode
 ```
 
@@ -87,15 +89,17 @@ CREATE USER IF NOT EXISTS 'wiki'@'127.0.0.1' IDENTIFIED BY '你的wiki密码';
 ```bash
 cat database/006_wiki_privileges_v2.sql database/009_article_version_privileges.sql \
     database/011_account_governance_privileges.sql database/013_maintenance_privileges.sql \
+    database/015_feature_enhancement_privileges.sql \
   | mysql -u root -p
 ```
 
 ### 升级已有数据库
 
-核对旧库已完成 005 后，只执行新增的三项结构迁移，再运行上面的授权命令。原数据继续使用。演示数据文件无需重跑。
+核对旧库当前版本，按编号继续执行尚未应用的结构迁移，再运行上面的授权命令。已经完成 012 / 013 的库从 014 开始，先变更结构并初始化题库，再用 015 更新应用账号权限。原数据继续使用，演示数据文件无需重跑。
 
 ```bash
 cat database/008_article_versions.sql database/010_accounts_and_governance.sql database/012_maintenance.sql \
+    database/014_feature_enhancements.sql \
   | mysql -u root -p --default-character-set=utf8mb4 --binary-mode
 ```
 
@@ -145,7 +149,7 @@ python3 scripts/crawl_wiki.py --import-db
 
 启动成功后，浏览器访问 <http://127.0.0.1:8080/>。**请使用 `127.0.0.1` 而非 `localhost`**（后端绑定了 `server.address=127.0.0.1`，部分系统中 `localhost` 若优先解析为 IPv6 `::1` 会无法连接）。
 
-> **前端说明**：如果只是运行和验收项目，**无需执行任何 `npm` 命令**（后端已直接托管 `src/main/resources/static/` 中的打包产物）。仅在需要单独调试或修改前端源码（位于 `frontend/`）时执行：
+> **前端说明**：Spring Boot 托管 `src/main/resources/static/` 中的打包产物。若静态产物已与当前前端源码同步，可直接运行后端。修改前端源码后，重新构建再验收：
 
 ```bash
 cd frontend
@@ -154,18 +158,30 @@ npm run dev      # 启动 Vite 热更新开发服务器（http://127.0.0.1:5173/
 npm run build    # 将打包结果输出到 src/main/resources/static/ 供 Spring Boot 直接托管
 ```
 
-启动时会补齐演示用户。登录框的快捷按钮会填入账号和密码。`editor01`、`editor02` 是编辑者，`reviewer01` 是审核员，初始密码均为 `123456`。普通账户可直接注册。需要演示后台维护时，首次启动前设定至少 8 个字符的 `WIKI_ADMIN_PASSWORD`，系统会创建 `admin01`。此变量用于首次创建，后续可在个人中心修改管理员密码。IDEA 和 Windows 可用与 `WIKI_DB_PASSWORD` 相同的方式设置环境变量。
+启动时会补齐演示用户。登录框的「演示账号」按钮会填入固定演示凭据，「本机历史账号」只填用户名。`editor01`、`editor02` 是编辑者，`reviewer01` 是审核员，初始密码均为 `123456`。普通账户可直接注册。需要演示后台维护时，首次启动前设定至少 8 个字符的 `WIKI_ADMIN_PASSWORD`，系统会创建 `admin01`。此变量用于首次创建，后续可在个人中心修改管理员密码。IDEA 和 Windows 可用与 `WIKI_DB_PASSWORD` 相同的方式设置环境变量。
 
 ## 演示与验收
 
-1. **检索与修订。** 首页按标题或摘要搜索，切换分类、翻页并重置。用旧分享链接 `/?id=词条编号` 打开已有词条。编辑者点击「发起修订」，修改正文并填写修改说明，保存草稿后可从「我的投稿」继续，再提交审核。审核员在「词条审核」点词条标题看差异，可填写理由驳回或通过。游客可在同一地址看到发布后的新版，并在「历史版本」里比较。
-2. **账号与治理。** 注册普通账号，在「个人中心 → 编辑者资格」提交申请。另开独立会话用审核员审批。回到申请人会话点「刷新进度」或重新访问，进入创作中心提交修订，再用审核员发布。浏览词条时也可收藏、发评论、点赞或提交「纠错 / 举报」。审核员在「纠错举报」填写处理反馈。提交人的「站内通知」和「纠错与举报」会显示结果。
-3. **后台维护。** 用 `admin01` 新增父子分类，在「分类与归类」勾选词条并改分类。「合并与回退」先选对象并查看影响，再确认操作。旧词条地址跳转到主词条，来源正文可在主词条的「历史版本 → 归档」查看。回退后的内容以新版本发布，原版本仍可比较。维护记录列明操作、人员与时间。
+个人中心通过 `PUT /api/auth/profile` 只保存昵称，当前邮箱只读。邮箱换绑和模拟验证码登录默认关闭。仅在独立演示环境中显式设置 `WIKI_DEMO_EMAIL_CODE=true`，并从本机回环地址访问时，登录框才会显示「模拟验证码登录」，个人中心的「换绑邮箱（模拟验证码）」才可操作。模拟验证码直接显示在页面上，有效期 5 分钟，60 秒后可重新获取。
 
-自动验收脚本需要 Python 3，并会在连接的**演示数据库**写入测试词条、账户和审核记录。为脚本设置演示管理员密码后，在项目根目录运行下列命令。用 `--origin` 可指定其他端口，`--through 1` 或 `--through 2` 可只跑前面阶段。
+1. **检索与修订。** 首页可按标题、别名、摘要或正文关键词搜索，结果高亮命中词并展示正文片段。可切换分类、翻页并重置。顶部「最近更改」支持按时间、分类和编辑者筛选，也可直接打开历史版本或对比上一版。用旧分享链接 `/?id=词条编号` 打开已有词条。编辑者点击「发起修订」，修改正文并填写修改说明，保存草稿后可从「我的投稿」继续，再提交审核。审核员在「词条审核」点词条标题看差异，可填写理由驳回或通过。游客可在同一地址看到发布后的新版，并在「历史版本」里比较。
+2. **账号与治理。** 注册普通账号，在「个人中心 → 编辑者资格」完成 10 道单选题，80 分及格，再提交申请。另开独立会话用审核员审批。回到申请人会话点「刷新进度」或重新访问，进入创作中心提交修订，再用审核员发布。浏览词条时也可收藏、发评论、点赞或提交「纠错 / 举报」。审核员在「纠错举报」填写处理反馈。提交人的「站内通知」和「纠错与举报」会显示词条反馈结果。讨论区可单独举报评论，审核员从「纠错举报 → 评论举报审核」按评论集中处理。
+3. **后台维护。** 用 `admin01` 新增父子分类，在「分类与归类」勾选词条并改分类。「合并与回退」先选对象并查看影响，再确认操作。旧词条地址跳转到主词条，来源正文可在主词条的「历史版本 → 归档」查看。回退后的内容以新版本发布，原版本仍可比较。维护记录列明操作、人员与时间。
+4. **本机账号与注销。** 在「个人中心 → 资料与密码」切换历史账号、删除本机记录或注销账号。注销需要当前密码及二次确认，已发布贡献和评论保留并匿名化。
+
+主要新增接口包括 `GET /api/articles/recent-changes`、`POST /api/auth/deactivate`、`/api/editor-applications/quiz/{status,start,submit}`、`POST /api/comments/{id}/reports` 和 `/api/comment-reports` 审核接口。
+
+自动验收脚本需要 Python 3，会在连接的**演示数据库**写入测试词条、账户和审核记录，并注销脚本创建的一个测试账号。阶段一覆盖搜索排序与正文片段，阶段二覆盖资料更新、答题、评论举报、最近更改和注销，并根据当前开关验证邮箱接口返回 403，或验证模拟换绑、登录及注销后验证码失效。阶段三覆盖归档词条的别名搜索与最近更改可见性。为脚本设置演示管理员密码后，在项目根目录运行下列命令。用 `--origin` 可指定其他端口，`--through 1` 或 `--through 2` 可只跑前面阶段。
 
 ```bash
 python3 scripts/verify_workflows.py --origin http://127.0.0.1:8080
+```
+
+丰富演示数据和专项边界验证都经由 HTTP API。请使用已执行迁移至 015 的隔离演示库。首次创建演示子分类和专项管理员测试需要配置 `WIKI_ADMIN_PASSWORD`。如果更改过审核员密码，另设 `WIKI_REVIEWER_PASSWORD`。填充脚本可重复执行，演示账号密码为 `DemoPass2026!`。专项验证要求关闭模拟验证码，会新建边界样本并注销其创建的测试用户。确认隔离库仅有 `reviewer01` 一个审核员时，可加 `--check-last-reviewer` 验证其注销保护。
+
+```bash
+python3 scripts/seed_rich_demo.py --origin http://127.0.0.1:8080
+python3 scripts/test_security_and_edges.py --origin http://127.0.0.1:8080 --check-last-reviewer
 ```
 
 修改代码后先运行 `npm --prefix frontend run build`，再用 JDK 17 运行 `./mvnw package`（Windows 使用 `.\mvnw.cmd package`）。静态产物按仓库约定随源码提交。
